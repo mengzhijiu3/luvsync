@@ -1,0 +1,524 @@
+import type { ClientMessage, GomokuState, NestState, RoomState } from './types';
+
+export const FURNITURE_CATALOG: Record<string, { name: string; price: number }> = {
+  sofa: { name: '奶油双人沙发', price: 30 },
+  plant: { name: '龟背竹绿植', price: 15 },
+  lamp: { name: '暖光落地灯', price: 20 },
+  rug: { name: '云朵地毯', price: 25 },
+  tv: { name: '复古投影仪', price: 45 },
+  bed: { name: '猫咪小窝垫', price: 35 },
+};
+
+export function createEmptyBoard(): number[][] {
+  return Array.from({ length: 15 }, () => Array.from({ length: 15 }, () => 0));
+}
+
+export function createInitialNest(now = Date.now()): NestState {
+  return {
+    petName: '小七',
+    petType: 'cat',
+    petHappiness: 80,
+    petHunger: 75,
+    lovePoints: 50,
+    ownedItems: ['rug'],
+    placedItems: [{ itemId: 'rug', x: 0.5, y: 0.72 }],
+    lastFedAt: now,
+  };
+}
+
+export function createInitialGomoku(): GomokuState {
+  return {
+    board: createEmptyBoard(),
+    currentTurn: 1,
+    winner: 0,
+  };
+}
+
+export function createInitialRoomState(roomCode: string, now = Date.now()): RoomState {
+  return {
+    roomCode,
+    createdAt: now,
+    members: {},
+    widget: null,
+    strokes: [],
+    moods: {},
+    nest: createInitialNest(now),
+    gomoku: createInitialGomoku(),
+    mediaSync: null,
+    phoneStatuses: {},
+    statusPermissions: {},
+    screenShare: null,
+    recentPokes: [],
+  };
+}
+
+export function checkGomokuWinner(board: number[][], row: number, col: number, player: 1 | 2): boolean {
+  const dirs = [
+    [0, 1],
+    [1, 0],
+    [1, 1],
+    [1, -1],
+  ];
+  for (const [dr, dc] of dirs) {
+    let count = 1;
+    for (let step = 1; step < 5; step++) {
+      const r = row + dr * step;
+      const c = col + dc * step;
+      if (r < 0 || r >= 15 || c < 0 || c >= 15 || board[r][c] !== player) break;
+      count++;
+    }
+    for (let step = 1; step < 5; step++) {
+      const r = row - dr * step;
+      const c = col - dc * step;
+      if (r < 0 || r >= 15 || c < 0 || c >= 15 || board[r][c] !== player) break;
+      count++;
+    }
+    if (count >= 5) return true;
+  }
+  return false;
+}
+
+export function isBoardFull(board: number[][]): boolean {
+  for (let r = 0; r < 15; r++) {
+    for (let c = 0; c < 15; c++) {
+      if (board[r][c] === 0) return false;
+    }
+  }
+  return true;
+}
+
+export interface DispatchOutput {
+  broadcast?: Record<string, unknown>;
+  toUser?: { userId: string; payload: Record<string, unknown> }[];
+  reply?: Record<string, unknown>;
+  stateChanged: boolean;
+}
+
+export function sanitizeRoomForUser(state: RoomState, viewerId: string, now = Date.now()): Record<string, unknown> {
+  const perm = state.statusPermissions[viewerId];
+  const canViewPartnerStatus = Boolean(perm && perm.grantedUntil > now);
+
+  const visibleStatuses: Record<string, unknown> = {};
+  for (const [uid, st] of Object.entries(state.phoneStatuses)) {
+    if (uid === viewerId || canViewPartnerStatus) {
+      visibleStatuses[uid] = st;
+    }
+  }
+
+  return {
+    roomCode: state.roomCode,
+    members: state.members,
+    widget: state.widget,
+    strokes: state.strokes,
+    moods: state.moods,
+    nest: state.nest,
+    gomoku: state.gomoku,
+    mediaSync: state.mediaSync,
+    phoneStatuses: visibleStatuses,
+    statusPermissionGrantedUntil: perm && perm.grantedUntil > now ? perm.grantedUntil : null,
+    screenShare: state.screenShare && state.screenShare.grantedUntil > now ? state.screenShare : null,
+    recentPokes: state.recentPokes.slice(-10),
+  };
+}
+
+export function handleRoomMessage(
+  state: RoomState,
+  senderId: string,
+  senderName: string,
+  msg: ClientMessage,
+  now = Date.now()
+): DispatchOutput {
+  if (msg.type === 'ping') {
+    return { reply: { type: 'pong', ts: now }, stateChanged: false };
+  }
+
+  if (msg.type === 'widget_update') {
+    const note = (msg.note ?? '').slice(0, 200);
+    // Cap photoBase64 to ~350KB text to stay well within WS/DO limits
+    const photoBase64 = msg.photoBase64 && msg.photoBase64.length <= 480_000 ? msg.photoBase64 : undefined;
+    state.widget = {
+      note,
+      photoBase64,
+      senderId,
+      senderName,
+      updatedAt: now,
+    };
+    state.nest.lovePoints += 5;
+    return {
+      stateChanged: true,
+      broadcast: {
+        type: 'widget_updated',
+        widget: state.widget,
+        lovePoints: state.nest.lovePoints,
+      },
+    };
+  }
+
+  if (msg.type === 'poke') {
+    const poke = {
+      id: `${now}-${Math.random().toString(36).slice(2, 7)}`,
+      senderId,
+      senderName,
+      pattern: msg.pattern,
+      customPattern: msg.customPattern,
+      message: msg.message?.slice(0, 80),
+      timestamp: now,
+    };
+    state.recentPokes.push(poke);
+    if (state.recentPokes.length > 30) {
+      state.recentPokes = state.recentPokes.slice(-30);
+    }
+    state.nest.lovePoints += 2;
+    return {
+      stateChanged: true,
+      broadcast: {
+        type: 'poke_received',
+        poke,
+        lovePoints: state.nest.lovePoints,
+      },
+    };
+  }
+
+  if (msg.type === 'draw_stroke') {
+    const stroke = {
+      ...msg.stroke,
+      userId: senderId,
+      points: msg.stroke.points.slice(0, 1000),
+    };
+    state.strokes.push(stroke);
+    if (state.strokes.length > 400) {
+      state.strokes = state.strokes.slice(-400);
+    }
+    return {
+      stateChanged: true,
+      broadcast: { type: 'draw_stroke', stroke },
+    };
+  }
+
+  if (msg.type === 'draw_undo') {
+    for (let i = state.strokes.length - 1; i >= 0; i--) {
+      if (state.strokes[i].userId === senderId) {
+        const [removed] = state.strokes.splice(i, 1);
+        return {
+          stateChanged: true,
+          broadcast: { type: 'draw_undo', strokeId: removed.id, userId: senderId },
+        };
+      }
+    }
+    return { stateChanged: false };
+  }
+
+  if (msg.type === 'draw_clear') {
+    state.strokes = [];
+    return {
+      stateChanged: true,
+      broadcast: { type: 'draw_clear', userId: senderId },
+    };
+  }
+
+  if (msg.type === 'mood_update') {
+    const moodState = {
+      userId: senderId,
+      name: senderName,
+      mood: msg.mood.slice(0, 32),
+      note: msg.note?.slice(0, 80),
+      updatedAt: now,
+    };
+    state.moods[senderId] = moodState;
+    return {
+      stateChanged: true,
+      broadcast: { type: 'mood_updated', mood: moodState },
+    };
+  }
+
+  if (msg.type === 'nest_action') {
+    const nest = state.nest;
+    if (msg.action === 'feed_pet') {
+      if (nest.lovePoints < 5) {
+        return { reply: { type: 'error', message: '心动值不足 5 点，去互动一下攒点心动值吧' }, stateChanged: false };
+      }
+      nest.lovePoints -= 5;
+      nest.petHunger = Math.min(100, nest.petHunger + 25);
+      nest.petHappiness = Math.min(100, nest.petHappiness + 10);
+      nest.lastFedAt = now;
+    } else if (msg.action === 'pet_cat') {
+      nest.petHappiness = Math.min(100, nest.petHappiness + 5);
+      nest.lovePoints += 1;
+    } else if (msg.action === 'rename_pet' && msg.petName) {
+      nest.petName = msg.petName.trim().slice(0, 12) || nest.petName;
+    } else if (msg.action === 'buy_furniture' && msg.itemId) {
+      const item = FURNITURE_CATALOG[msg.itemId];
+      if (!item) {
+        return { reply: { type: 'error', message: '未知家具' }, stateChanged: false };
+      }
+      if (nest.ownedItems.includes(msg.itemId)) {
+        return { reply: { type: 'error', message: '已经拥有这件家具啦' }, stateChanged: false };
+      }
+      if (nest.lovePoints < item.price) {
+        return { reply: { type: 'error', message: `心动值不足，需要 ${item.price} 点` }, stateChanged: false };
+      }
+      nest.lovePoints -= item.price;
+      nest.ownedItems.push(msg.itemId);
+      nest.placedItems.push({ itemId: msg.itemId, x: 0.5, y: 0.65 });
+    } else if (msg.action === 'place_furniture' && msg.itemId) {
+      if (!nest.ownedItems.includes(msg.itemId)) {
+        return { reply: { type: 'error', message: '尚未解锁该家具' }, stateChanged: false };
+      }
+      const x = Math.max(0.08, Math.min(0.92, msg.x ?? 0.5));
+      const y = Math.max(0.2, Math.min(0.88, msg.y ?? 0.65));
+      const existing = nest.placedItems.find((p) => p.itemId === msg.itemId);
+      if (existing) {
+        existing.x = x;
+        existing.y = y;
+      } else {
+        nest.placedItems.push({ itemId: msg.itemId, x, y });
+      }
+    }
+    return {
+      stateChanged: true,
+      broadcast: { type: 'nest_updated', nest },
+    };
+  }
+
+  if (msg.type === 'game_move') {
+    const g = state.gomoku;
+    if (g.winner !== 0) {
+      return { reply: { type: 'error', message: '本局已结束，请点击重开' }, stateChanged: false };
+    }
+    const { row, col } = msg;
+    if (row < 0 || row >= 15 || col < 0 || col >= 15 || g.board[row][col] !== 0) {
+      return { stateChanged: false };
+    }
+    if (!g.player1Id) g.player1Id = senderId;
+    else if (!g.player2Id && g.player1Id !== senderId) g.player2Id = senderId;
+
+    const playerNum: 1 | 2 = g.player1Id === senderId ? 1 : 2;
+    if (g.currentTurn !== playerNum) {
+      return { reply: { type: 'error', message: '还没轮到你落子哦' }, stateChanged: false };
+    }
+
+    g.board[row][col] = playerNum;
+    g.lastMove = { row, col };
+
+    if (checkGomokuWinner(g.board, row, col, playerNum)) {
+      g.winner = playerNum;
+      state.nest.lovePoints += 15;
+    } else if (isBoardFull(g.board)) {
+      g.winner = 3;
+      state.nest.lovePoints += 8;
+    } else {
+      g.currentTurn = playerNum === 1 ? 2 : 1;
+    }
+
+    return {
+      stateChanged: true,
+      broadcast: { type: 'gomoku_updated', gomoku: g, lovePoints: state.nest.lovePoints },
+    };
+  }
+
+  if (msg.type === 'game_reset') {
+    state.gomoku = createInitialGomoku();
+    return {
+      stateChanged: true,
+      broadcast: { type: 'gomoku_updated', gomoku: state.gomoku, lovePoints: state.nest.lovePoints },
+    };
+  }
+
+  if (msg.type === 'media_sync') {
+    state.mediaSync = {
+      title: msg.title.slice(0, 100),
+      url: msg.url.slice(0, 500),
+      action: msg.action,
+      positionSec: Math.max(0, msg.positionSec),
+      updatedBy: senderId,
+      updatedAt: now,
+    };
+    return {
+      stateChanged: true,
+      broadcast: { type: 'media_synced', mediaSync: state.mediaSync },
+    };
+  }
+
+  if (msg.type === 'status_request') {
+    const otherIds = Object.keys(state.members).filter((id) => id !== senderId);
+    return {
+      stateChanged: false,
+      toUser: otherIds.map((uid) => ({
+        userId: uid,
+        payload: {
+          type: 'status_requested',
+          requestId: msg.requestId,
+          requesterId: senderId,
+          requesterName: senderName,
+          timestamp: now,
+        },
+      })),
+    };
+  }
+
+  if (msg.type === 'status_response') {
+    const durationMinutes = Math.max(5, Math.min(1440, msg.durationMinutes ?? 60));
+    if (msg.granted) {
+      state.statusPermissions[msg.requesterId] = {
+        grantedUntil: now + durationMinutes * 60_000,
+        grantedBy: senderId,
+      };
+    } else {
+      delete state.statusPermissions[msg.requesterId];
+    }
+
+    const partnerStatus = state.phoneStatuses[senderId];
+    return {
+      stateChanged: true,
+      toUser: [
+        {
+          userId: msg.requesterId,
+          payload: {
+            type: 'status_response_received',
+            requestId: msg.requestId,
+            granted: msg.granted,
+            grantedUntil: msg.granted ? state.statusPermissions[msg.requesterId].grantedUntil : null,
+            responderId: senderId,
+            responderName: senderName,
+            status: msg.granted ? partnerStatus ?? null : null,
+          },
+        },
+      ],
+    };
+  }
+
+  if (msg.type === 'status_revoke') {
+    delete state.statusPermissions[msg.targetUserId];
+    return {
+      stateChanged: true,
+      toUser: [
+        {
+          userId: msg.targetUserId,
+          payload: {
+            type: 'status_revoked',
+            revokedBy: senderId,
+          },
+        },
+      ],
+    };
+  }
+
+  if (msg.type === 'status_report') {
+    const status = {
+      userId: senderId,
+      batteryLevel: Math.max(0, Math.min(100, msg.batteryLevel)),
+      isCharging: Boolean(msg.isCharging),
+      networkType: msg.networkType.slice(0, 32),
+      isScreenOn: Boolean(msg.isScreenOn),
+      stepsToday: Math.max(0, msg.stepsToday),
+      updatedAt: now,
+    };
+    state.phoneStatuses[senderId] = status;
+
+    const authorizedTargets = Object.entries(state.statusPermissions)
+      .filter(([uid, perm]) => uid !== senderId && perm.grantedBy === senderId && perm.grantedUntil > now)
+      .map(([uid]) => uid);
+
+    return {
+      stateChanged: true,
+      toUser: authorizedTargets.map((uid) => ({
+        userId: uid,
+        payload: {
+          type: 'partner_status_updated',
+          status,
+        },
+      })),
+    };
+  }
+
+  if (msg.type === 'screen_request') {
+    const otherIds = Object.keys(state.members).filter((id) => id !== senderId);
+    return {
+      stateChanged: false,
+      toUser: otherIds.map((uid) => ({
+        userId: uid,
+        payload: {
+          type: 'screen_requested',
+          requestId: msg.requestId,
+          requesterId: senderId,
+          requesterName: senderName,
+          timestamp: now,
+        },
+      })),
+    };
+  }
+
+  if (msg.type === 'screen_response') {
+    const durationMinutes = Math.max(1, Math.min(120, msg.durationMinutes ?? 15));
+    if (msg.granted) {
+      state.screenShare = {
+        active: true,
+        sharerId: senderId,
+        viewerId: msg.requesterId,
+        grantedUntil: now + durationMinutes * 60_000,
+      };
+    } else if (state.screenShare?.viewerId === msg.requesterId) {
+      state.screenShare = null;
+    }
+
+    return {
+      stateChanged: true,
+      toUser: [
+        {
+          userId: msg.requesterId,
+          payload: {
+            type: 'screen_response_received',
+            requestId: msg.requestId,
+            granted: msg.granted,
+            grantedUntil: msg.granted ? state.screenShare?.grantedUntil ?? null : null,
+            responderId: senderId,
+            responderName: senderName,
+          },
+        },
+      ],
+    };
+  }
+
+  if (msg.type === 'screen_frame') {
+    const session = state.screenShare;
+    if (!session || !session.active || session.sharerId !== senderId || session.grantedUntil <= now) {
+      return { stateChanged: false };
+    }
+    if (!msg.frameBase64 || msg.frameBase64.length > 450_000) {
+      return { stateChanged: false };
+    }
+    return {
+      stateChanged: false,
+      toUser: [
+        {
+          userId: session.viewerId,
+          payload: {
+            type: 'screen_frame',
+            sharerId: senderId,
+            frameBase64: msg.frameBase64,
+            width: msg.width ?? 0,
+            height: msg.height ?? 0,
+            timestamp: msg.timestamp ?? now,
+          },
+        },
+      ],
+    };
+  }
+
+  if (msg.type === 'screen_stop') {
+    if (!state.screenShare) {
+      return { stateChanged: false };
+    }
+    state.screenShare = null;
+    return {
+      stateChanged: true,
+      broadcast: {
+        type: 'screen_stopped',
+        stoppedBy: senderId,
+        stoppedByName: senderName,
+      },
+    };
+  }
+
+  return { stateChanged: false };
+}

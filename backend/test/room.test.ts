@@ -1,0 +1,179 @@
+import { describe, expect, test } from 'bun:test';
+import { createInitialRoomState, handleRoomMessage, sanitizeRoomForUser } from '../src/room-logic';
+
+describe('LuvSync Room Logic', () => {
+  test('widget update stores note/photo and awards love points', () => {
+    const room = createInitialRoomState('LUV888', 1000);
+    const res = handleRoomMessage(room, 'u1', '小夏', {
+      type: 'widget_update',
+      note: '记得喝水呀',
+      photoBase64: 'abc123',
+    }, 2000);
+
+    expect(res.stateChanged).toBe(true);
+    expect(room.widget?.note).toBe('记得喝水呀');
+    expect(room.widget?.photoBase64).toBe('abc123');
+    expect(room.nest.lovePoints).toBe(55);
+  });
+
+  test('poke triggers broadcast and stores recent poke', () => {
+    const room = createInitialRoomState('LUV888', 1000);
+    const res = handleRoomMessage(room, 'u1', '小夏', {
+      type: 'poke',
+      pattern: 'heartbeat',
+      message: '想你了',
+    }, 2500);
+
+    expect(res.stateChanged).toBe(true);
+    expect(room.recentPokes.length).toBe(1);
+    expect(room.recentPokes[0].pattern).toBe('heartbeat');
+    expect((res.broadcast as any).type).toBe('poke_received');
+  });
+
+  test('drawing board supports stroke, undo, and clear', () => {
+    const room = createInitialRoomState('LUV888', 1000);
+    handleRoomMessage(room, 'u1', 'A', {
+      type: 'draw_stroke',
+      stroke: { id: 's1', color: '#FF4D6D', width: 4, points: [{ x: 10, y: 10 }] },
+    });
+    handleRoomMessage(room, 'u2', 'B', {
+      type: 'draw_stroke',
+      stroke: { id: 's2', color: '#4EA8DE', width: 4, points: [{ x: 20, y: 20 }] },
+    });
+    expect(room.strokes.length).toBe(2);
+
+    handleRoomMessage(room, 'u1', 'A', { type: 'draw_undo' });
+    expect(room.strokes.length).toBe(1);
+    expect(room.strokes[0].id).toBe('s2');
+
+    handleRoomMessage(room, 'u2', 'B', { type: 'draw_clear' });
+    expect(room.strokes.length).toBe(0);
+  });
+
+  test('nest supports feeding pet and buying/placing furniture', () => {
+    const room = createInitialRoomState('LUV888', 1000);
+    const buyRes = handleRoomMessage(room, 'u1', 'A', {
+      type: 'nest_action',
+      action: 'buy_furniture',
+      itemId: 'sofa',
+    });
+    expect(buyRes.stateChanged).toBe(true);
+    expect(room.nest.lovePoints).toBe(20);
+    expect(room.nest.ownedItems).toContain('sofa');
+
+    const feedRes = handleRoomMessage(room, 'u1', 'A', {
+      type: 'nest_action',
+      action: 'feed_pet',
+    });
+    expect(feedRes.stateChanged).toBe(true);
+    expect(room.nest.lovePoints).toBe(15);
+    expect(room.nest.petHunger).toBe(100);
+  });
+
+  test('gomoku enforces turns and detects 5-in-a-row winner', () => {
+    const room = createInitialRoomState('LUV888', 1000);
+    for (let i = 0; i < 4; i++) {
+      handleRoomMessage(room, 'u1', 'A', { type: 'game_move', row: 7, col: i });
+      handleRoomMessage(room, 'u2', 'B', { type: 'game_move', row: 8, col: i });
+    }
+    const winMove = handleRoomMessage(room, 'u1', 'A', { type: 'game_move', row: 7, col: 4 });
+    expect(winMove.stateChanged).toBe(true);
+    expect(room.gomoku.winner).toBe(1);
+  });
+
+  test('status viewing requires explicit consent and respects revocation', () => {
+    const room = createInitialRoomState('LUV888', 1000);
+    room.members['u1'] = { userId: 'u1', name: 'A', device: 'HarmonyOS', online: true, lastSeen: 1000 };
+    room.members['u2'] = { userId: 'u2', name: 'B', device: 'iQOO', online: true, lastSeen: 1000 };
+
+    // u2 reports status before granting permission
+    handleRoomMessage(room, 'u2', 'B', {
+      type: 'status_report',
+      batteryLevel: 82,
+      isCharging: true,
+      networkType: 'WiFi',
+      isScreenOn: true,
+      stepsToday: 4321,
+    }, 1500);
+
+    // u1 cannot see u2's status yet
+    let view1 = sanitizeRoomForUser(room, 'u1', 1600);
+    expect((view1.phoneStatuses as any)['u2']).toBeUndefined();
+
+    // u2 grants permission for 30 minutes
+    handleRoomMessage(room, 'u2', 'B', {
+      type: 'status_response',
+      requestId: 'req-1',
+      requesterId: 'u1',
+      granted: true,
+      durationMinutes: 30,
+    }, 2000);
+
+    view1 = sanitizeRoomForUser(room, 'u1', 2500);
+    expect((view1.phoneStatuses as any)['u2'].batteryLevel).toBe(82);
+
+    // u2 revokes permission
+    handleRoomMessage(room, 'u2', 'B', {
+      type: 'status_revoke',
+      targetUserId: 'u1',
+    }, 3000);
+
+    view1 = sanitizeRoomForUser(room, 'u1', 3100);
+    expect((view1.phoneStatuses as any)['u2']).toBeUndefined();
+  });
+
+  test('screen share requires consent, relays frames only to viewer, and stops cleanly', () => {
+    const room = createInitialRoomState('LUV888', 1000);
+    room.members['u1'] = { userId: 'u1', name: 'A', device: 'HarmonyOS', online: true, lastSeen: 1000 };
+    room.members['u2'] = { userId: 'u2', name: 'B', device: 'iQOO', online: true, lastSeen: 1000 };
+
+    // Request screen share
+    const reqRes = handleRoomMessage(room, 'u1', 'A', {
+      type: 'screen_request',
+      requestId: 'scr-1',
+    }, 1500);
+    expect(reqRes.toUser?.[0].userId).toBe('u2');
+    expect(reqRes.toUser?.[0].payload.type).toBe('screen_requested');
+
+    // Frame before consent is ignored
+    const earlyFrame = handleRoomMessage(room, 'u2', 'B', {
+      type: 'screen_frame',
+      frameBase64: 'ZmFrZQ==',
+      width: 480,
+      height: 960,
+    }, 1600);
+    expect(earlyFrame.toUser).toBeUndefined();
+
+    // u2 grants screen share for 15 minutes
+    const grantRes = handleRoomMessage(room, 'u2', 'B', {
+      type: 'screen_response',
+      requestId: 'scr-1',
+      requesterId: 'u1',
+      granted: true,
+      durationMinutes: 15,
+    }, 2000);
+    expect(grantRes.stateChanged).toBe(true);
+    expect(room.screenShare?.active).toBe(true);
+    expect(room.screenShare?.sharerId).toBe('u2');
+    expect(room.screenShare?.viewerId).toBe('u1');
+
+    // Frame after consent is relayed to u1
+    const frameRes = handleRoomMessage(room, 'u2', 'B', {
+      type: 'screen_frame',
+      frameBase64: 'ZmFrZQ==',
+      width: 480,
+      height: 960,
+    }, 2500);
+    expect(frameRes.stateChanged).toBe(false);
+    expect(frameRes.toUser?.[0].userId).toBe('u1');
+    expect(frameRes.toUser?.[0].payload.type).toBe('screen_frame');
+
+    // Stop screen share
+    const stopRes = handleRoomMessage(room, 'u2', 'B', {
+      type: 'screen_stop',
+    }, 3000);
+    expect(stopRes.stateChanged).toBe(true);
+    expect(room.screenShare).toBeNull();
+    expect((stopRes.broadcast as any).type).toBe('screen_stopped');
+  });
+});
