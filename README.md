@@ -29,20 +29,18 @@
 
 ---
 
-### 第 2 步：免费部署 Cloudflare 后端（获得服务器地址）
+### 第 2 步：部署国内可直连的免费后端（二选一，推荐 Zeabur）
 
-后端只需要部署一次，后续不用再管。推荐用 GitHub Actions 一键部署（无需在自己电脑敲命令）：
+> 💡 由于国内部分运营商网络会屏蔽 `workers.dev`，如果手机不挂代理直接连会超时，推荐改用 **Zeabur**（支持香港/硅谷节点，国内手机直连秒开，免费额度每月 5 美元够两人全天使用）。
 
-1. 注册并登录 [https://dash.cloudflare.com](https://dash.cloudflare.com)（用邮箱免费注册即可）。
-2. 点击右上角头像 -> **`My Profile（我的个人资料）`** -> 左侧 **`API Tokens（API 令牌）`** -> **`Create Token（创建令牌）`**。
-3. 找到 **`Edit Cloudflare Workers`** 模板，点击 **`Use template`**，底部直接点 **`Continue to summary`** -> **`Create Token`**，复制生成的那一长串 Token。
-4. 回到你的 GitHub `luvsync` 仓库页面：
-   - 点击顶部的 **`Settings`** -> 左侧 **`Secrets and variables`** -> **`Actions`**。
-   - 点击 **`New repository secret`**，Name 填 `CLOUDFLARE_API_TOKEN`，Secret 粘贴刚才复制的 Token，保存。
-5. 点击仓库顶部的 **`Actions`** -> 左侧选择 **`Deploy Cloudflare Backend`** -> 点击右侧 **`Run workflow`** -> 绿色的 **`Run workflow`**。
-6. 等大约 1 分钟变绿后点进去，在 `Deploy to Cloudflare Workers` 日志末尾会看到一行网址，例如：
-   `https://luvsync-backend.你的名字.workers.dev`
+1. 打开浏览器访问 **[https://zeabur.com](https://zeabur.com)**，点右上角 **使用 GitHub 登录**。
+2. 登录后点击 **`Create Project`**（创建项目）-> 地区选 **Hong Kong (香港)** 或 **Silicon Valley / Tokyo**。
+3. 点击 **`Add Service`** -> **`Git`** -> 选择你自己的仓库 **`luvsync`**，再把根目录（Root Directory）设置为 **`backend`**（或选 `luvsync/backend`），点击部署。
+4. 等待约 1 分钟显示 **`Running`** 后，点进服务页面 -> **`Networking（网络）`** -> **`Generate Domain（生成域名）`**（随便填个好记的前缀，如 `luvsync-our`），就会生成一个国内直连的免费域名，例如：
+   `https://luvsync-our.zeabur.app`
    **把这个网址记下来，这就是你们的专属服务器地址！**
+
+*(如果你平时手机一直挂代理，或者以后买了自己的域名绑到 Cloudflare，也可以继续用原有的 `Deploy Cloudflare Backend` 工作流。)*
 
 ---
 

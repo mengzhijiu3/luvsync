@@ -1,0 +1,6 @@
+{
+  "$schema": "https://zeabur.com/schema.json",
+  "build": {
+    "type": "DOCKERFILE"
+  }
+}
