@@ -198,4 +198,24 @@ describe('LuvSync Room Logic', () => {
     expect(room.gomoku.board[7][7]).toBe(0);
     expect(room.gomoku.currentTurn).toBe(1);
   });
+
+  test('daily lovePoints cap limits daily gain to 60 and intimate_trigger broadcasts', () => {
+    const room = createInitialRoomState('LUV999', 1000);
+    for (let i = 0; i < 20; i++) {
+      handleRoomMessage(room, 'u1', '宝宝', { type: 'widget_update', note: `n${i}` }, 2000 + i);
+    }
+    expect(room.nest.dailyLoveEarned).toBe(60);
+    expect(room.nest.lovePoints).toBe(110);
+
+    const res = handleRoomMessage(room, 'u1', '宝宝', {
+      type: 'intimate_trigger',
+      kind: 'check_in',
+      title: '突击查岗！',
+      detail: '30秒内拍张照发给我看',
+      deadlineSec: 30,
+    }, 5000);
+    expect(res.stateChanged).toBe(true);
+    expect((res.broadcast as any).type).toBe('intimate_received');
+    expect(room.latestIntimate?.title).toBe('突击查岗！');
+  });
 });

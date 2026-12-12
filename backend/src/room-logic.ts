@@ -13,13 +13,34 @@ export function createEmptyBoard(): number[][] {
   return Array.from({ length: 15 }, () => Array.from({ length: 15 }, () => 0));
 }
 
+export const DAILY_LOVE_CAP = 60;
+export const MAX_LOVE_POINTS = 9999;
+
+export function awardLovePoints(nest: NestState, delta: number, now = Date.now()): number {
+  const today = new Date(now).toISOString().slice(0, 10);
+  if (nest.dailyLoveDate !== today) {
+    nest.dailyLoveDate = today;
+    nest.dailyLoveEarned = 0;
+  }
+  const earned = nest.dailyLoveEarned ?? 0;
+  const remaining = Math.max(0, DAILY_LOVE_CAP - earned);
+  const actual = Math.min(delta, remaining);
+  if (actual <= 0) return 0;
+  nest.dailyLoveEarned = earned + actual;
+  nest.lovePoints = Math.min(MAX_LOVE_POINTS, nest.lovePoints + actual);
+  return actual;
+}
+
 export function createInitialNest(now = Date.now()): NestState {
+  const today = new Date(now).toISOString().slice(0, 10);
   return {
     petName: '小七',
     petType: 'cat',
     petHappiness: 80,
     petHunger: 75,
     lovePoints: 50,
+    dailyLoveEarned: 0,
+    dailyLoveDate: today,
     ownedItems: ['rug'],
     placedItems: [{ itemId: 'rug', x: 0.5, y: 0.72 }],
     lastFedAt: now,
@@ -115,6 +136,7 @@ export function sanitizeRoomForUser(state: RoomState, viewerId: string, now = Da
   return {
     roomCode: state.roomCode,
     anniversaryDate: state.anniversaryDate ?? new Date(state.createdAt).toISOString().slice(0, 10),
+    anniversaryPhotoBase64: state.anniversaryPhotoBase64 ?? null,
     loveHistory: state.loveHistory ?? [18, 24, 31, 29, 38, 44, 50],
     wishes: state.wishes ?? [],
     members: state.members,
@@ -128,6 +150,7 @@ export function sanitizeRoomForUser(state: RoomState, viewerId: string, now = Da
     statusPermissionGrantedUntil: perm && perm.grantedUntil > now ? perm.grantedUntil : null,
     screenShare: state.screenShare && state.screenShare.grantedUntil > now ? state.screenShare : null,
     recentPokes: state.recentPokes.slice(-10),
+    latestIntimate: state.latestIntimate ?? null,
   };
 }
 
@@ -153,7 +176,7 @@ export function handleRoomMessage(
       senderName,
       updatedAt: now,
     };
-    state.nest.lovePoints += 5;
+    awardLovePoints(state.nest, 5, now);
     return {
       stateChanged: true,
       broadcast: {
@@ -178,7 +201,7 @@ export function handleRoomMessage(
     if (state.recentPokes.length > 30) {
       state.recentPokes = state.recentPokes.slice(-30);
     }
-    state.nest.lovePoints += 2;
+    awardLovePoints(state.nest, 2, now);
     return {
       stateChanged: true,
       broadcast: {
@@ -253,11 +276,11 @@ export function handleRoomMessage(
       nest.lastFedAt = now;
     } else if (msg.action === 'pet_cat') {
       nest.petHappiness = Math.min(100, nest.petHappiness + 5);
-      nest.lovePoints += 1;
+      awardLovePoints(nest, 1, now);
     } else if (msg.action === 'play_pet') {
       nest.petHappiness = Math.min(100, nest.petHappiness + 12);
       nest.petHunger = Math.max(0, nest.petHunger - 5);
-      nest.lovePoints += 3;
+      awardLovePoints(nest, 3, now);
     } else if (msg.action === 'rename_pet' && msg.petName) {
       nest.petName = msg.petName.trim().slice(0, 12) || nest.petName;
     } else if (msg.action === 'change_pet_type' && msg.petType) {
@@ -322,10 +345,10 @@ export function handleRoomMessage(
 
     if (checkGomokuWinner(g.board, row, col, playerNum)) {
       g.winner = playerNum;
-      state.nest.lovePoints += 15;
+      awardLovePoints(state.nest, 15, now);
     } else if (isBoardFull(g.board)) {
       g.winner = 3;
-      state.nest.lovePoints += 8;
+      awardLovePoints(state.nest, 8, now);
     } else {
       g.currentTurn = playerNum === 1 ? 2 : 1;
     }
@@ -384,7 +407,7 @@ export function handleRoomMessage(
     if (!target) return { stateChanged: false };
     target.done = !target.done;
     if (target.done) {
-      state.nest.lovePoints += 10;
+      awardLovePoints(state.nest, 10, now);
     }
     return {
       stateChanged: true,
@@ -408,6 +431,40 @@ export function handleRoomMessage(
     return {
       stateChanged: true,
       broadcast: { type: 'anniversary_updated', anniversaryDate: state.anniversaryDate },
+    };
+  }
+
+  if (msg.type === 'anniversary_photo_set') {
+    const photoBase64 = msg.photoBase64 && msg.photoBase64.length <= 480_000 ? msg.photoBase64 : undefined;
+    if (!photoBase64) return { stateChanged: false };
+    state.anniversaryPhotoBase64 = photoBase64;
+    return {
+      stateChanged: true,
+      broadcast: { type: 'anniversary_photo_updated', anniversaryPhotoBase64: photoBase64 },
+    };
+  }
+
+  if (msg.type === 'intimate_trigger') {
+    const evt = {
+      id: `int_${now}_${Math.random().toString(36).slice(2, 6)}`,
+      kind: msg.kind,
+      senderId,
+      senderName,
+      title: (msg.title ?? '').slice(0, 60),
+      detail: (msg.detail ?? '').slice(0, 200),
+      deadlineSec: msg.deadlineSec,
+      timestamp: now,
+    };
+    state.latestIntimate = evt;
+    awardLovePoints(state.nest, 2, now);
+    return {
+      stateChanged: true,
+      broadcast: {
+        type: 'intimate_received',
+        event: evt,
+        lovePoints: state.nest.lovePoints,
+        dailyLoveEarned: state.nest.dailyLoveEarned ?? 0,
+      },
     };
   }
 

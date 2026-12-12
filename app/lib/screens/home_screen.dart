@@ -63,6 +63,38 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  Future<void> _pickAnniversaryPhoto() async {
+    try {
+      final picker = ImagePicker();
+      final file = await picker.pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 960,
+        maxHeight: 960,
+        imageQuality: 70,
+      );
+      if (file == null) return;
+      final bytes = await file.readAsBytes();
+      await widget.service.setAnniversaryPhoto(base64Encode(bytes));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            backgroundColor: LuvColors.obsidian,
+            content: Text('纪念日封面照片已更新并同步给对方', style: LuvText.labelBoldWhite),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            backgroundColor: LuvColors.obsidian,
+            content: Text('选择封面照片失败: $e', style: LuvText.labelBoldWhite),
+          ),
+        );
+      }
+    }
+  }
+
   Future<void> _pickPhoto() async {
     try {
       final picker = ImagePicker();
@@ -133,12 +165,18 @@ class _HomeScreenState extends State<HomeScreen> {
               SizedBox(
                 height: 230,
                 width: double.infinity,
-                child: CachedNetworkImage(
-                  imageUrl: _heroPhoto,
-                  fit: BoxFit.cover,
-                  placeholder: (_, __) => Container(color: LuvColors.champagneBlush),
-                  errorWidget: (_, __, ___) => Container(color: LuvColors.champagneBlush),
-                ),
+                child: s.anniversaryPhotoBase64 != null &&
+                        s.anniversaryPhotoBase64!.isNotEmpty
+                    ? Image.memory(
+                        base64Decode(s.anniversaryPhotoBase64!),
+                        fit: BoxFit.cover,
+                      )
+                    : CachedNetworkImage(
+                        imageUrl: _heroPhoto,
+                        fit: BoxFit.cover,
+                        placeholder: (_, __) => Container(color: LuvColors.champagneBlush),
+                        errorWidget: (_, __, ___) => Container(color: LuvColors.champagneBlush),
+                      ),
               ),
               Positioned.fill(
                 child: Container(
@@ -196,6 +234,30 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                     ),
                     const Spacer(),
+                    GestureDetector(
+                      onTap: _pickAnniversaryPhoto,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.55),
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            VectorIcon(
+                              'camera',
+                              size: 14,
+                              color: Colors.white,
+                              fallback: Icons.photo_camera_outlined,
+                            ),
+                            SizedBox(width: 4),
+                            Text('换封面', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600)),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
                     GestureDetector(
                       onTap: () {
                         Navigator.push(
@@ -448,11 +510,14 @@ class _HomeScreenState extends State<HomeScreen> {
                   const SizedBox(width: 8),
                   const Text('心动指数趋势', style: LuvText.sectionTitle),
                   const Spacer(),
-                  Text('当前 ${s.nest.lovePoints}', style: LuvText.labelBold),
+                  Text(
+                    '总 ${s.nest.lovePoints} · 今日 ${s.nest.dailyLoveEarned}/${RoomService.dailyLoveCap}',
+                    style: LuvText.labelBold,
+                  ),
                 ],
               ),
               const SizedBox(height: 4),
-              const Text('每一次互动都在积累你们的专属回忆', style: LuvText.editorialLight),
+              const Text('每日心动值上限 60 点（总上限 9999），保持仪式感不膨胀', style: LuvText.editorialLight),
               const SizedBox(height: 16),
               SizedBox(
                 height: 135,
@@ -708,12 +773,46 @@ class _HomeScreenState extends State<HomeScreen> {
                       _statusItem('battery-charging', '${partnerStatus.batteryLevel}%',
                           partnerStatus.isCharging ? '充电中' : '未充电', Icons.battery_std),
                       _statusItem('wifi', partnerStatus.networkType, '网络状态', Icons.wifi),
-                      _statusItem('smartphone', partnerStatus.isScreenOn ? '活跃' : '熄屏', '使用状态', Icons.smartphone),
+                      _statusItem('smartphone', partnerStatus.isScreenOn ? '使用中' : '已锁屏/黑屏', '使用状态', Icons.smartphone),
                     ],
                   ),
                 ),
                 const SizedBox(height: 12),
               ],
+              GestureDetector(
+                onTap: () async {
+                  await NativeBridge.requestIgnoreBatteryOptimizations();
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        backgroundColor: LuvColors.obsidian,
+                        content: Text('请在系统设置中允许 LuvSync 无限制后台运行，锁屏也能稳连收震动', style: LuvText.labelBoldWhite),
+                      ),
+                    );
+                  }
+                },
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  margin: const EdgeInsets.only(bottom: 12),
+                  decoration: BoxDecoration(
+                    color: LuvColors.silkCream,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: const Row(
+                    children: [
+                      VectorIcon('battery-charging', size: 16, color: Colors.black, fallback: Icons.battery_saver),
+                      SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          '开启后台防断连（忽略电池优化 · 锁屏收震动必点）',
+                          style: LuvText.labelBold,
+                        ),
+                      ),
+                      VectorIcon('chevron-right', size: 16, color: Colors.black, fallback: Icons.chevron_right),
+                    ],
+                  ),
+                ),
+              ),
               Row(
                 children: [
                   Expanded(

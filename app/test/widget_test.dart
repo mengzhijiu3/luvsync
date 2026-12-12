@@ -37,5 +37,10 @@ void main() {
     expect(service.wishes.first.title, '一起看日落');
     service.toggleWish(service.wishes.first.id);
     expect(service.wishes.first.done, true);
+
+    for (var i = 0; i < 20; i++) {
+      service.sendWidgetNote('note $i');
+    }
+    expect(service.nest.dailyLoveEarned, RoomService.dailyLoveCap);
   });
 }

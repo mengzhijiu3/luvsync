@@ -12,20 +12,24 @@ import '../models/room_models.dart';
 import 'native_bridge.dart';
 
 class RoomService extends ChangeNotifier {
-  // 默认后端地址（用户部署 Cloudflare Workers 后可在 App 登录页修改并自动保存）
+  static const int dailyLoveCap = 60;
+  static const int maxLovePoints = 9999;
+
   String serverUrl = '';
   String roomCode = '';
   String userId = '';
   String userName = '';
-  String deviceName = Platform.isIOS ? 'iPhone' : 'Android';
+  String deviceName = Platform.isIOS ? 'iPhone' : '我的手机';
 
   bool isConnected = false;
   bool isConnecting = false;
   bool isLocalDemoMode = false;
+  bool isAppInForeground = true;
   String? lastError;
 
   Map<String, RoomMember> members = {};
   String anniversaryDate = DateTime.now().toIso8601String().substring(0, 10);
+  String? anniversaryPhotoBase64;
   List<int> loveHistory = [18, 24, 31, 29, 38, 44, 50];
   List<WishItem> wishes = [
     WishItem(
@@ -65,6 +69,8 @@ class RoomService extends ChangeNotifier {
   StatusRequestEvent? pendingStatusRequest;
   // 最新收到的“想你了”弹窗提示
   PokeItem? latestIncomingPoke;
+  // 最新收到的“查岗 / 惩罚 / 骰子”弹窗提示
+  IntimateEvent? latestIntimateEvent;
 
   WebSocketChannel? _channel;
   StreamSubscription? _sub;
@@ -76,11 +82,11 @@ class RoomService extends ChangeNotifier {
   final Battery _battery = Battery();
   final Connectivity _connectivity = Connectivity();
 
-  Future<void> enterLocalDemoMode({String name = '小夏'}) async {
+  Future<void> enterLocalDemoMode({String name = '宝宝'}) async {
     isLocalDemoMode = true;
     isConnected = false;
     isConnecting = false;
-    userName = name.trim().isEmpty ? '小夏' : name.trim();
+    userName = name.trim().isEmpty ? '宝宝' : name.trim();
     roomCode = 'DEMO88';
     serverUrl = 'local://demo';
     notifyListeners();
@@ -92,11 +98,13 @@ class RoomService extends ChangeNotifier {
     roomCode = prefs.getString('roomCode') ?? '';
     userId = prefs.getString('userId') ?? '';
     userName = prefs.getString('userName') ?? '';
+    anniversaryPhotoBase64 = prefs.getString('anniversaryPhotoBase64');
     if (serverUrl == 'local://demo') {
       isLocalDemoMode = true;
     }
     if (userId.isEmpty) {
-      userId = 'u_${DateTime.now().millisecondsSinceEpoch}_${(100 + DateTime.now().millisecond % 899)}';
+      userId =
+          'u_${DateTime.now().millisecondsSinceEpoch}_${(100 + DateTime.now().millisecond % 899)}';
       await prefs.setString('userId', userId);
     }
     notifyListeners();
@@ -112,7 +120,7 @@ class RoomService extends ChangeNotifier {
     isLocalDemoMode = false;
     serverUrl = _normalizeHttpUrl(server);
     roomCode = code.trim().toUpperCase();
-    userName = name.trim().isEmpty ? '我' : name.trim();
+    userName = name.trim().isEmpty ? '宝宝' : name.trim();
     if (device != null && device.trim().isNotEmpty) {
       deviceName = device.trim();
     }
@@ -157,8 +165,32 @@ class RoomService extends ChangeNotifier {
     return code;
   }
 
+  void onAppLifecycleChanged(bool foreground) {
+    isAppInForeground = foreground;
+    if (foreground) {
+      if (!isConnected &&
+          !isConnecting &&
+          !isLocalDemoMode &&
+          serverUrl.isNotEmpty &&
+          roomCode.isNotEmpty &&
+          !_manualDisconnect) {
+        connect();
+      } else if (isConnected) {
+        send({'type': 'ping'});
+        _reportMyPhoneStatus(screenActiveOverride: true);
+      }
+    } else {
+      if (isConnected) {
+        _reportMyPhoneStatus();
+      }
+    }
+  }
+
   Future<void> connect() async {
-    if (serverUrl.isEmpty || roomCode.isEmpty || isLocalDemoMode || serverUrl == 'local://demo') {
+    if (serverUrl.isEmpty ||
+        roomCode.isEmpty ||
+        isLocalDemoMode ||
+        serverUrl == 'local://demo') {
       return;
     }
     _manualDisconnect = false;
@@ -166,6 +198,9 @@ class RoomService extends ChangeNotifier {
     isConnecting = true;
     lastError = null;
     notifyListeners();
+
+    // 启动 Android 前台保活服务，降低切后台/锁屏断连概率
+    NativeBridge.startKeepAlive();
 
     try {
       await _sub?.cancel();
@@ -196,13 +231,13 @@ class RoomService extends ChangeNotifier {
       );
 
       _heartbeatTimer?.cancel();
-      _heartbeatTimer = Timer.periodic(const Duration(seconds: 25), (_) {
+      _heartbeatTimer = Timer.periodic(const Duration(seconds: 15), (_) {
         send({'type': 'ping'});
       });
 
       _statusReportTimer?.cancel();
       _reportMyPhoneStatus();
-      _statusReportTimer = Timer.periodic(const Duration(seconds: 45), (_) {
+      _statusReportTimer = Timer.periodic(const Duration(seconds: 15), (_) {
         _reportMyPhoneStatus();
       });
     } catch (e) {
@@ -220,8 +255,11 @@ class RoomService extends ChangeNotifier {
 
     if (!_manualDisconnect) {
       _reconnectTimer?.cancel();
-      _reconnectTimer = Timer(const Duration(seconds: 4), () {
-        if (!_manualDisconnect && serverUrl.isNotEmpty && roomCode.isNotEmpty) {
+      _reconnectTimer = Timer(const Duration(seconds: 3), () {
+        if (!_manualDisconnect &&
+            serverUrl.isNotEmpty &&
+            roomCode.isNotEmpty &&
+            !isLocalDemoMode) {
           connect();
         }
       });
@@ -233,6 +271,7 @@ class RoomService extends ChangeNotifier {
     _reconnectTimer?.cancel();
     _heartbeatTimer?.cancel();
     _statusReportTimer?.cancel();
+    await NativeBridge.stopKeepAlive();
     if (isSharingMyScreen) {
       await NativeBridge.stopScreenShare();
       isSharingMyScreen = false;
@@ -264,17 +303,10 @@ class RoomService extends ChangeNotifier {
           _applyMembers(msg['members'] as Map<String, dynamic>? ?? {});
           break;
         case 'widget_updated':
-          widgetNote = WidgetNoteData.fromJson(msg['widget'] as Map<String, dynamic>);
+          widgetNote =
+              WidgetNoteData.fromJson(msg['widget'] as Map<String, dynamic>);
           if (msg['lovePoints'] != null) {
-            nest = NestData(
-              petName: nest.petName,
-              petType: nest.petType,
-              petHappiness: nest.petHappiness,
-              petHunger: nest.petHunger,
-              lovePoints: (msg['lovePoints'] as num).toInt(),
-              ownedItems: nest.ownedItems,
-              placedItems: nest.placedItems,
-            );
+            _syncLovePointsFromServer((msg['lovePoints'] as num).toInt());
           }
           _syncNativeWidget();
           break;
@@ -285,23 +317,46 @@ class RoomService extends ChangeNotifier {
             recentPokes = recentPokes.sublist(recentPokes.length - 10);
           }
           if (msg['lovePoints'] != null) {
-            nest = NestData(
-              petName: nest.petName,
-              petType: nest.petType,
-              petHappiness: nest.petHappiness,
-              petHunger: nest.petHunger,
-              lovePoints: (msg['lovePoints'] as num).toInt(),
-              ownedItems: nest.ownedItems,
-              placedItems: nest.placedItems,
-            );
+            _syncLovePointsFromServer((msg['lovePoints'] as num).toInt());
           }
           if (poke.senderId != userId) {
             latestIncomingPoke = poke;
-            NativeBridge.vibratePattern(poke.pattern, customPattern: poke.customPattern);
+            NativeBridge.vibratePattern(poke.pattern,
+                customPattern: poke.customPattern);
+            if (!isAppInForeground) {
+              NativeBridge.showPokePopup(
+                senderName: poke.senderName,
+                title: _pokeLabel(poke.pattern),
+                message: poke.message ?? '',
+              );
+            }
+          }
+          break;
+        case 'intimate_received':
+          final evt =
+              IntimateEvent.fromJson(msg['event'] as Map<String, dynamic>);
+          if (msg['lovePoints'] != null) {
+            _syncLovePointsFromServer(
+              (msg['lovePoints'] as num).toInt(),
+              dailyEarned: (msg['dailyLoveEarned'] as num?)?.toInt(),
+            );
+          }
+          if (evt.senderId != userId) {
+            latestIntimateEvent = evt;
+            NativeBridge.vibratePattern(
+                evt.kind == 'check_in' ? 'sos' : 'kiss');
+            if (!isAppInForeground) {
+              NativeBridge.showPokePopup(
+                senderName: evt.senderName,
+                title: evt.title,
+                message: evt.detail,
+              );
+            }
           }
           break;
         case 'draw_stroke':
-          final stroke = DrawStroke.fromJson(msg['stroke'] as Map<String, dynamic>);
+          final stroke =
+              DrawStroke.fromJson(msg['stroke'] as Map<String, dynamic>);
           if (!strokes.any((s) => s.id == stroke.id)) {
             strokes = [...strokes, stroke];
           }
@@ -326,15 +381,7 @@ class RoomService extends ChangeNotifier {
         case 'gomoku_updated':
           gomoku = GomokuData.fromJson(msg['gomoku'] as Map<String, dynamic>);
           if (msg['lovePoints'] != null) {
-            nest = NestData(
-              petName: nest.petName,
-              petType: nest.petType,
-              petHappiness: nest.petHappiness,
-              petHunger: nest.petHunger,
-              lovePoints: (msg['lovePoints'] as num).toInt(),
-              ownedItems: nest.ownedItems,
-              placedItems: nest.placedItems,
-            );
+            _syncLovePointsFromServer((msg['lovePoints'] as num).toInt());
           }
           break;
         case 'wishes_updated':
@@ -342,22 +389,24 @@ class RoomService extends ChangeNotifier {
               .map((e) => WishItem.fromJson(e as Map<String, dynamic>))
               .toList();
           if (msg['lovePoints'] != null) {
-            nest = NestData(
-              petName: nest.petName,
-              petType: nest.petType,
-              petHappiness: nest.petHappiness,
-              petHunger: nest.petHunger,
-              lovePoints: (msg['lovePoints'] as num).toInt(),
-              ownedItems: nest.ownedItems,
-              placedItems: nest.placedItems,
-            );
+            _syncLovePointsFromServer((msg['lovePoints'] as num).toInt());
           }
           break;
         case 'anniversary_updated':
-          anniversaryDate = msg['anniversaryDate'] as String? ?? anniversaryDate;
+          anniversaryDate =
+              msg['anniversaryDate'] as String? ?? anniversaryDate;
+          break;
+        case 'anniversary_photo_updated':
+          final b64 = msg['anniversaryPhotoBase64'] as String?;
+          if (b64 != null && b64.isNotEmpty) {
+            anniversaryPhotoBase64 = b64;
+            SharedPreferences.getInstance()
+                .then((p) => p.setString('anniversaryPhotoBase64', b64));
+          }
           break;
         case 'media_synced':
-          mediaSync = MediaSyncData.fromJson(msg['mediaSync'] as Map<String, dynamic>);
+          mediaSync = MediaSyncData.fromJson(
+              msg['mediaSync'] as Map<String, dynamic>);
           break;
         case 'status_requested':
           pendingStatusRequest = StatusRequestEvent(
@@ -371,7 +420,8 @@ class RoomService extends ChangeNotifier {
         case 'status_response_received':
           final granted = msg['granted'] as bool? ?? false;
           if (granted) {
-            statusPermissionGrantedUntil = (msg['grantedUntil'] as num?)?.toInt();
+            statusPermissionGrantedUntil =
+                (msg['grantedUntil'] as num?)?.toInt();
             final st = msg['status'] as Map<String, dynamic>?;
             if (st != null) {
               final parsed = PhoneStatusData.fromJson(st);
@@ -384,7 +434,8 @@ class RoomService extends ChangeNotifier {
           }
           break;
         case 'partner_status_updated':
-          final parsed = PhoneStatusData.fromJson(msg['status'] as Map<String, dynamic>);
+          final parsed =
+              PhoneStatusData.fromJson(msg['status'] as Map<String, dynamic>);
           phoneStatuses = {...phoneStatuses, parsed.userId: parsed};
           break;
         case 'status_revoked':
@@ -446,10 +497,43 @@ class RoomService extends ChangeNotifier {
     } catch (_) {}
   }
 
+  String _pokeLabel(String pattern) {
+    switch (pattern) {
+      case 'heartbeat':
+        return '心跳震动';
+      case 'kiss':
+        return '亲亲连震';
+      case 'hug':
+        return '抱抱长震';
+      case 'sos':
+        return '紧急呼唤';
+      default:
+        return '心动震动';
+    }
+  }
+
+  void _syncLovePointsFromServer(int points, {int? dailyEarned}) {
+    nest = NestData(
+      petName: nest.petName,
+      petType: nest.petType,
+      petHappiness: nest.petHappiness,
+      petHunger: nest.petHunger,
+      lovePoints: points,
+      dailyLoveEarned: dailyEarned ?? nest.dailyLoveEarned,
+      dailyLoveDate: nest.dailyLoveDate,
+      ownedItems: nest.ownedItems,
+      placedItems: nest.placedItems,
+    );
+  }
+
   void _applyInitState(Map<String, dynamic> state) {
     _applyMembers(state['members'] as Map<String, dynamic>? ?? {});
     if (state['anniversaryDate'] is String) {
       anniversaryDate = state['anniversaryDate'] as String;
+    }
+    if (state['anniversaryPhotoBase64'] is String &&
+        (state['anniversaryPhotoBase64'] as String).isNotEmpty) {
+      anniversaryPhotoBase64 = state['anniversaryPhotoBase64'] as String;
     }
     if (state['loveHistory'] is List) {
       loveHistory = (state['loveHistory'] as List<dynamic>)
@@ -462,7 +546,8 @@ class RoomService extends ChangeNotifier {
           .toList();
     }
     if (state['widget'] != null) {
-      widgetNote = WidgetNoteData.fromJson(state['widget'] as Map<String, dynamic>);
+      widgetNote =
+          WidgetNoteData.fromJson(state['widget'] as Map<String, dynamic>);
     } else {
       widgetNote = null;
     }
@@ -471,7 +556,8 @@ class RoomService extends ChangeNotifier {
         .toList();
 
     final rawMoods = state['moods'] as Map<String, dynamic>? ?? {};
-    moods = rawMoods.map((k, v) => MapEntry(k, MoodData.fromJson(v as Map<String, dynamic>)));
+    moods = rawMoods
+        .map((k, v) => MapEntry(k, MoodData.fromJson(v as Map<String, dynamic>)));
 
     if (state['nest'] != null) {
       nest = NestData.fromJson(state['nest'] as Map<String, dynamic>);
@@ -480,15 +566,19 @@ class RoomService extends ChangeNotifier {
       gomoku = GomokuData.fromJson(state['gomoku'] as Map<String, dynamic>);
     }
     if (state['mediaSync'] != null) {
-      mediaSync = MediaSyncData.fromJson(state['mediaSync'] as Map<String, dynamic>);
+      mediaSync =
+          MediaSyncData.fromJson(state['mediaSync'] as Map<String, dynamic>);
     }
     final rawStatuses = state['phoneStatuses'] as Map<String, dynamic>? ?? {};
     phoneStatuses = rawStatuses.map(
-      (k, v) => MapEntry(k, PhoneStatusData.fromJson(v as Map<String, dynamic>)),
+      (k, v) =>
+          MapEntry(k, PhoneStatusData.fromJson(v as Map<String, dynamic>)),
     );
-    statusPermissionGrantedUntil = (state['statusPermissionGrantedUntil'] as num?)?.toInt();
+    statusPermissionGrantedUntil =
+        (state['statusPermissionGrantedUntil'] as num?)?.toInt();
     if (state['screenShare'] != null) {
-      screenShareSession = ScreenShareSession.fromJson(state['screenShare'] as Map<String, dynamic>);
+      screenShareSession = ScreenShareSession.fromJson(
+          state['screenShare'] as Map<String, dynamic>);
     } else {
       screenShareSession = null;
     }
@@ -499,7 +589,8 @@ class RoomService extends ChangeNotifier {
   }
 
   void _applyMembers(Map<String, dynamic> raw) {
-    members = raw.map((k, v) => MapEntry(k, RoomMember.fromJson(v as Map<String, dynamic>)));
+    members = raw.map(
+        (k, v) => MapEntry(k, RoomMember.fromJson(v as Map<String, dynamic>)));
   }
 
   void _syncNativeWidget() {
@@ -513,12 +604,13 @@ class RoomService extends ChangeNotifier {
     );
   }
 
-  Future<void> _reportMyPhoneStatus() async {
+  Future<void> _reportMyPhoneStatus({bool? screenActiveOverride}) async {
     if (!isConnected) return;
     try {
       final level = await _battery.batteryLevel;
       final state = await _battery.batteryState;
       final conn = await _connectivity.checkConnectivity();
+      final screenOn = screenActiveOverride ?? await NativeBridge.isScreenOn();
       String netName = '离线';
       if (conn.contains(ConnectivityResult.wifi)) {
         netName = 'Wi-Fi';
@@ -530,9 +622,10 @@ class RoomService extends ChangeNotifier {
       send({
         'type': 'status_report',
         'batteryLevel': level,
-        'isCharging': state == BatteryState.charging || state == BatteryState.full,
+        'isCharging':
+            state == BatteryState.charging || state == BatteryState.full,
         'networkType': netName,
-        'isScreenOn': true,
+        'isScreenOn': screenOn,
         'stepsToday': 0,
       });
     } catch (_) {}
@@ -552,7 +645,6 @@ class RoomService extends ChangeNotifier {
     return null;
   }
 
-  // 业务操作封装（支持在线同步 + 本地即时响应/演示模式）
   void sendWidgetNote(String note, {String? photoBase64}) {
     widgetNote = WidgetNoteData(
       note: note,
@@ -571,7 +663,8 @@ class RoomService extends ChangeNotifier {
     });
   }
 
-  void sendPoke(String pattern, {List<int>? customPattern, String? message}) {
+  void sendPoke(String pattern,
+      {List<int>? customPattern, String? message}) {
     final poke = PokeItem(
       id: '${DateTime.now().millisecondsSinceEpoch}',
       senderId: userId,
@@ -592,6 +685,36 @@ class RoomService extends ChangeNotifier {
       'pattern': pattern,
       if (customPattern != null) 'customPattern': customPattern,
       if (message != null && message.isNotEmpty) 'message': message,
+    });
+  }
+
+  void triggerIntimate({
+    required String kind,
+    required String title,
+    required String detail,
+    int? deadlineSec,
+  }) {
+    final evt = IntimateEvent(
+      id: 'int_${DateTime.now().millisecondsSinceEpoch}',
+      kind: kind,
+      senderId: userId,
+      senderName: userName.isEmpty ? '宝宝' : userName,
+      title: title,
+      detail: detail,
+      deadlineSec: deadlineSec,
+      timestamp: DateTime.now().millisecondsSinceEpoch,
+    );
+    _bumpLovePoints(2);
+    if (isLocalDemoMode) {
+      latestIntimateEvent = evt;
+    }
+    notifyListeners();
+    send({
+      'type': 'intimate_trigger',
+      'kind': kind,
+      'title': title,
+      'detail': detail,
+      if (deadlineSec != null) 'deadlineSec': deadlineSec,
     });
   }
 
@@ -635,13 +758,21 @@ class RoomService extends ChangeNotifier {
   }
 
   void _bumpLovePoints(int delta) {
-    final nextPoints = (nest.lovePoints + delta).clamp(0, 99999);
+    final today = DateTime.now().toIso8601String().substring(0, 10);
+    final earnedToday = nest.dailyLoveDate == today ? nest.dailyLoveEarned : 0;
+    final remaining = (dailyLoveCap - earnedToday).clamp(0, dailyLoveCap);
+    final actual = delta.clamp(0, remaining);
+    if (actual <= 0) return;
+
+    final nextPoints = (nest.lovePoints + actual).clamp(0, maxLovePoints);
     nest = NestData(
       petName: nest.petName,
       petType: nest.petType,
       petHappiness: nest.petHappiness,
       petHunger: nest.petHunger,
       lovePoints: nextPoints,
+      dailyLoveEarned: earnedToday + actual,
+      dailyLoveDate: today,
       ownedItems: nest.ownedItems,
       placedItems: nest.placedItems,
     );
@@ -669,10 +800,11 @@ class RoomService extends ChangeNotifier {
     String? petName,
     String? petType,
   }) {
-    // 本地即时更新（离线/演示模式同样可流畅互动，在线时服务器广播会保持一致）
     var happiness = nest.petHappiness;
     var hunger = nest.petHunger;
     var points = nest.lovePoints;
+    var dailyEarned = nest.dailyLoveEarned;
+    var dailyDate = nest.dailyLoveDate;
     var name = nest.petName;
     var type = nest.petType;
     var owned = [...nest.ownedItems];
@@ -689,13 +821,23 @@ class RoomService extends ChangeNotifier {
       happiness = (happiness + 10).clamp(0, 100);
     } else if (action == 'pet_cat') {
       happiness = (happiness + 5).clamp(0, 100);
-      points += 1;
+      _bumpLovePoints(1);
+      points = nest.lovePoints;
+      dailyEarned = nest.dailyLoveEarned;
+      dailyDate = nest.dailyLoveDate;
     } else if (action == 'play_pet') {
       happiness = (happiness + 12).clamp(0, 100);
       hunger = (hunger - 5).clamp(0, 100);
-      points += 3;
-    } else if (action == 'rename_pet' && petName != null && petName.trim().isNotEmpty) {
-      name = petName.trim().length > 12 ? petName.trim().substring(0, 12) : petName.trim();
+      _bumpLovePoints(3);
+      points = nest.lovePoints;
+      dailyEarned = nest.dailyLoveEarned;
+      dailyDate = nest.dailyLoveDate;
+    } else if (action == 'rename_pet' &&
+        petName != null &&
+        petName.trim().isNotEmpty) {
+      name = petName.trim().length > 12
+          ? petName.trim().substring(0, 12)
+          : petName.trim();
     } else if (action == 'change_pet_type' && petType != null) {
       type = petType;
     } else if (action == 'buy_furniture' && itemId != null) {
@@ -713,7 +855,9 @@ class RoomService extends ChangeNotifier {
       points -= price;
       owned.add(itemId);
       placed.add(FurniturePlacement(itemId: itemId, x: 0.5, y: 0.65));
-    } else if (action == 'place_furniture' && itemId != null && owned.contains(itemId)) {
+    } else if (action == 'place_furniture' &&
+        itemId != null &&
+        owned.contains(itemId)) {
       final nx = (x ?? 0.5).clamp(0.08, 0.92);
       final ny = (y ?? 0.65).clamp(0.2, 0.88);
       final idx = placed.indexWhere((p) => p.itemId == itemId);
@@ -730,6 +874,8 @@ class RoomService extends ChangeNotifier {
       petHappiness: happiness,
       petHunger: hunger,
       lovePoints: points,
+      dailyLoveEarned: dailyEarned,
+      dailyLoveDate: dailyDate,
       ownedItems: owned,
       placedItems: placed,
     );
@@ -746,7 +892,8 @@ class RoomService extends ChangeNotifier {
     });
   }
 
-  bool _checkLocalGomokuWinner(List<List<int>> board, int row, int col, int player) {
+  bool _checkLocalGomokuWinner(
+      List<List<int>> board, int row, int col, int player) {
     const dirs = [
       [0, 1],
       [1, 0],
@@ -758,13 +905,17 @@ class RoomService extends ChangeNotifier {
       for (int s = 1; s < 5; s++) {
         final r = row + d[0] * s;
         final c = col + d[1] * s;
-        if (r < 0 || r >= 15 || c < 0 || c >= 15 || board[r][c] != player) break;
+        if (r < 0 || r >= 15 || c < 0 || c >= 15 || board[r][c] != player) {
+          break;
+        }
         count++;
       }
       for (int s = 1; s < 5; s++) {
         final r = row - d[0] * s;
         final c = col - d[1] * s;
-        if (r < 0 || r >= 15 || c < 0 || c >= 15 || board[r][c] != player) break;
+        if (r < 0 || r >= 15 || c < 0 || c >= 15 || board[r][c] != player) {
+          break;
+        }
         count++;
       }
       if (count >= 5) return true;
@@ -773,15 +924,23 @@ class RoomService extends ChangeNotifier {
   }
 
   void makeGomokuMove(int row, int col) {
-    if (gomoku.winner != 0 || row < 0 || row >= 15 || col < 0 || col >= 15) return;
+    if (gomoku.winner != 0 ||
+        row < 0 ||
+        row >= 15 ||
+        col < 0 ||
+        col >= 15) {
+      return;
+    }
     if (gomoku.board[row][col] != 0) return;
 
     if (!isConnected) {
-      // 离线/单机双人同屏模式：黑白交替落子并即时判胜负
       final newBoard = gomoku.board.map((r) => [...r]).toList();
       final player = gomoku.currentTurn;
       newBoard[row][col] = player;
-      final hist = [...gomoku.moveHistory, GomokuMove(row: row, col: col, player: player)];
+      final hist = [
+        ...gomoku.moveHistory,
+        GomokuMove(row: row, col: col, player: player)
+      ];
       final won = _checkLocalGomokuWinner(newBoard, row, col, player);
       gomoku = GomokuData(
         board: newBoard,
@@ -872,6 +1031,15 @@ class RoomService extends ChangeNotifier {
     send({'type': 'anniversary_set', 'date': anniversaryDate});
   }
 
+  Future<void> setAnniversaryPhoto(String base64) async {
+    if (base64.isEmpty) return;
+    anniversaryPhotoBase64 = base64;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('anniversaryPhotoBase64', base64);
+    send({'type': 'anniversary_photo_set', 'photoBase64': base64});
+  }
+
   void syncMedia({
     required String title,
     required String url,
@@ -903,7 +1071,10 @@ class RoomService extends ChangeNotifier {
     });
   }
 
-  void respondToStatusRequest({required bool granted, int durationMinutes = 60}) {
+  void respondToStatusRequest({
+    required bool granted,
+    int durationMinutes = 60,
+  }) {
     final req = pendingStatusRequest;
     if (req == null) return;
     send({
@@ -975,7 +1146,8 @@ class RoomService extends ChangeNotifier {
         active: true,
         sharerId: userId,
         viewerId: req.requesterId,
-        grantedUntil: DateTime.now().millisecondsSinceEpoch + durationMinutes * 60000,
+        grantedUntil:
+            DateTime.now().millisecondsSinceEpoch + durationMinutes * 60000,
       );
       send({
         'type': 'screen_response',
@@ -1010,6 +1182,11 @@ class RoomService extends ChangeNotifier {
 
   void clearLatestPoke() {
     latestIncomingPoke = null;
+    notifyListeners();
+  }
+
+  void clearLatestIntimate() {
+    latestIntimateEvent = null;
     notifyListeners();
   }
 

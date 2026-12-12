@@ -35,6 +35,65 @@ class NativeBridge {
     _onScreenShareStopped = onStopped;
   }
 
+  /// 启动后台保活前台服务（减少切后台/锁屏断连）
+  static Future<void> startKeepAlive() async {
+    if (!Platform.isAndroid) return;
+    try {
+      await _channel.invokeMethod('startKeepAlive');
+    } catch (_) {}
+  }
+
+  static Future<void> stopKeepAlive() async {
+    if (!Platform.isAndroid) return;
+    try {
+      await _channel.invokeMethod('stopKeepAlive');
+    } catch (_) {}
+  }
+
+  static Future<bool> isIgnoringBatteryOptimizations() async {
+    if (!Platform.isAndroid) return true;
+    try {
+      final res = await _channel.invokeMethod<bool>('isIgnoringBatteryOptimizations');
+      return res ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<void> requestIgnoreBatteryOptimizations() async {
+    if (!Platform.isAndroid) return;
+    try {
+      await _channel.invokeMethod('requestIgnoreBatteryOptimizations');
+    } catch (_) {}
+  }
+
+  /// 检测屏幕是否真正点亮且已解锁
+  static Future<bool> isScreenOn() async {
+    if (!Platform.isAndroid) return true;
+    try {
+      final res = await _channel.invokeMethod<bool>('isScreenOn');
+      return res ?? false;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  /// 即使 App 在后台也弹出系统级高优先级横幅/锁屏提醒
+  static Future<void> showPokePopup({
+    required String senderName,
+    required String title,
+    String message = '',
+  }) async {
+    if (!Platform.isAndroid) return;
+    try {
+      await _channel.invokeMethod('showPokePopup', {
+        'senderName': senderName,
+        'title': title,
+        'message': message,
+      });
+    } catch (_) {}
+  }
+
   /// 启动安卓屏幕共享（会弹出系统录屏授权提示）
   static Future<bool> startScreenShare() async {
     if (!Platform.isAndroid) return false;
@@ -89,8 +148,6 @@ class NativeBridge {
         'lovePoints': lovePoints,
         'petName': petName,
       });
-    } catch (_) {
-      // Ignore on unsupported devices
-    }
+    } catch (_) {}
   }
 }

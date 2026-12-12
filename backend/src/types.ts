@@ -61,9 +61,22 @@ export interface NestState {
   petHappiness: number; // 0..100
   petHunger: number; // 0..100
   lovePoints: number;
+  dailyLoveEarned?: number;
+  dailyLoveDate?: string;
   ownedItems: string[];
   placedItems: FurniturePlacement[];
   lastFedAt: number;
+}
+
+export interface IntimateEvent {
+  id: string;
+  kind: 'check_in' | 'punishment' | 'dice';
+  senderId: string;
+  senderName: string;
+  title: string;
+  detail: string;
+  deadlineSec?: number;
+  timestamp: number;
 }
 
 export interface WishItem {
@@ -107,6 +120,7 @@ export interface RoomState {
   roomCode: string;
   createdAt: number;
   anniversaryDate?: string;
+  anniversaryPhotoBase64?: string;
   loveHistory: number[];
   wishes: WishItem[];
   members: Record<string, { userId: string; name: string; device: string; online: boolean; lastSeen: number }>;
@@ -120,6 +134,7 @@ export interface RoomState {
   statusPermissions: Record<string, StatusPermission>; // key = viewer userId
   screenShare: ScreenShareSession | null;
   recentPokes: PokeEvent[];
+  latestIntimate?: IntimateEvent | null;
 }
 
 export type ClientMessage =
@@ -138,6 +153,8 @@ export type ClientMessage =
   | { type: 'wish_toggle'; id: string }
   | { type: 'wish_delete'; id: string }
   | { type: 'anniversary_set'; date: string }
+  | { type: 'anniversary_photo_set'; photoBase64: string }
+  | { type: 'intimate_trigger'; kind: 'check_in' | 'punishment' | 'dice'; title: string; detail: string; deadlineSec?: number }
   | { type: 'media_sync'; title: string; url: string; action: 'play' | 'pause' | 'seek'; positionSec: number }
   | { type: 'status_request'; requestId: string }
   | { type: 'status_response'; requestId: string; requesterId: string; granted: boolean; durationMinutes?: number }

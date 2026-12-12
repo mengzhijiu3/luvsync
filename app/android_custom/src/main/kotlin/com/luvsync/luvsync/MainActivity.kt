@@ -1,15 +1,25 @@
 package com.luvsync.luvsync
 
 import android.app.Activity
+import android.app.KeyguardManager
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
+import android.media.RingtoneManager
 import android.media.projection.MediaProjectionManager
+import android.net.Uri
 import android.os.Build
+import android.os.PowerManager
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.provider.Settings
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -33,6 +43,31 @@ class MainActivity : FlutterActivity() {
                     val custom = call.argument<List<Int>>("customPattern")
                     triggerVibration(pattern, custom)
                     result.success(null)
+                }
+                "showPokePopup" -> {
+                    val senderName = call.argument<String>("senderName") ?: "Ta"
+                    val title = call.argument<String>("title") ?: "发来了心动震动"
+                    val message = call.argument<String>("message") ?: ""
+                    showHighPriorityPopup(senderName, title, message)
+                    result.success(null)
+                }
+                "startKeepAlive" -> {
+                    startKeepAliveService()
+                    result.success(true)
+                }
+                "stopKeepAlive" -> {
+                    stopKeepAliveService()
+                    result.success(null)
+                }
+                "isIgnoringBatteryOptimizations" -> {
+                    result.success(isIgnoringBattery())
+                }
+                "requestIgnoreBatteryOptimizations" -> {
+                    requestIgnoreBattery()
+                    result.success(true)
+                }
+                "isScreenOn" -> {
+                    result.success(checkIsScreenActive())
                 }
                 "updateWidget" -> {
                     val note = call.argument<String>("note") ?: ""
@@ -64,6 +99,110 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+    }
+
+    private fun checkIsScreenActive(): Boolean {
+        return try {
+            val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+            val interactive = pm.isInteractive
+            val km = getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
+            val locked = km.isKeyguardLocked
+            interactive && !locked
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun startKeepAliveService() {
+        val intent = Intent(this, KeepAliveService::class.java)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            startForegroundService(intent)
+        } else {
+            startService(intent)
+        }
+    }
+
+    private fun stopKeepAliveService() {
+        val intent = Intent(this, KeepAliveService::class.java).apply {
+            action = KeepAliveService.ACTION_STOP
+        }
+        startService(intent)
+    }
+
+    private fun isIgnoringBattery(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true
+        val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+        return pm.isIgnoringBatteryOptimizations(packageName)
+    }
+
+    private fun requestIgnoreBattery() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
+        try {
+            val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                data = Uri.parse("package:$packageName")
+            }
+            startActivity(intent)
+        } catch (_: Exception) {
+            try {
+                startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+            } catch (_: Exception) {}
+        }
+    }
+
+    private fun showHighPriorityPopup(senderName: String, title: String, message: String) {
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val channelId = "luvsync_poke_alert_v2"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val soundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+            val attrs = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                .build()
+            val channel = NotificationChannel(
+                channelId,
+                "心动震动与查岗弹窗",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "收到另一半的心动震动、查岗或惩罚时弹出横幅提醒"
+                enableVibration(true)
+                vibrationPattern = longArrayOf(0, 150, 100, 220)
+                setSound(soundUri, attrs)
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            }
+            manager.createNotificationChannel(channel)
+        }
+
+        val pendingFlags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        } else {
+            PendingIntent.FLAG_UPDATE_CURRENT
+        }
+
+        val openIntent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+        val fullScreenPending = PendingIntent.getActivity(this, 101, openIntent, pendingFlags)
+
+        val contentText = if (message.isNotEmpty()) "$senderName：$message" else "$senderName 正在想你，快点开看看~"
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Notification.Builder(this, channelId)
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(this)
+        }
+
+        @Suppress("DEPRECATION")
+        val notification = builder
+            .setContentTitle("$senderName · $title")
+            .setContentText(contentText)
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setAutoCancel(true)
+            .setContentIntent(fullScreenPending)
+            .setFullScreenIntent(fullScreenPending, true)
+            .setCategory(Notification.CATEGORY_CALL)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .build()
+
+        manager.notify((System.currentTimeMillis() % 100000).toInt(), notification)
     }
 
     @Deprecated("Deprecated in Java")

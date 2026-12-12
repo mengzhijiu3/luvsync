@@ -158,7 +158,7 @@ class ScreenShareService : Service() {
         val screenH = metrics.heightPixels.coerceAtLeast(800)
         captureDpi = metrics.densityDpi
 
-        val targetW = 480
+        val targetW = 360
         val targetH = ((screenH.toFloat() / screenW.toFloat()) * targetW).toInt()
         captureWidth = targetW - (targetW % 2)
         captureHeight = (targetH - (targetH % 2)).coerceAtLeast(240)
@@ -189,7 +189,7 @@ class ScreenShareService : Service() {
             val image = r.acquireLatestImage() ?: return@setOnImageAvailableListener
             try {
                 val now = System.currentTimeMillis()
-                if (now - lastFrameAt < 450) {
+                if (now - lastFrameAt < 160) {
                     return@setOnImageAvailableListener
                 }
                 lastFrameAt = now
@@ -217,7 +217,7 @@ class ScreenShareService : Service() {
                 }
 
                 val out = ByteArrayOutputStream()
-                finalBitmap.compress(Bitmap.CompressFormat.JPEG, 55, out)
+                finalBitmap.compress(Bitmap.CompressFormat.JPEG, 45, out)
                 finalBitmap.recycle()
 
                 val b64 = Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)

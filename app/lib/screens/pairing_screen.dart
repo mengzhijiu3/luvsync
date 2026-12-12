@@ -59,7 +59,7 @@ class _PairingScreenState extends State<PairingScreen> {
       await widget.service.saveConfig(
         server: server,
         code: code,
-        name: _nameCtrl.text.trim().isEmpty ? '小夏' : _nameCtrl.text.trim(),
+        name: _nameCtrl.text.trim().isEmpty ? '宝宝' : _nameCtrl.text.trim(),
         device: _deviceCtrl.text.trim(),
       );
       await widget.service.connect();
@@ -102,7 +102,7 @@ class _PairingScreenState extends State<PairingScreen> {
 
   Future<void> _enterDemo() async {
     await widget.service.enterLocalDemoMode(
-      name: _nameCtrl.text.trim().isEmpty ? '小夏' : _nameCtrl.text.trim(),
+      name: _nameCtrl.text.trim().isEmpty ? '宝宝' : _nameCtrl.text.trim(),
     );
   }
 
@@ -177,7 +177,7 @@ class _PairingScreenState extends State<PairingScreen> {
                         ],
                       ),
                       const SizedBox(height: 8),
-                      const Text('只属于你们两人的\n私密互动空间', style: LuvText.displayWhite),
+                      const Text('猫猫狐狐的小窝', style: LuvText.displayWhite),
                       const SizedBox(height: 6),
                       const Text(
                         '桌面传纸条 · 心动震动 · 双人画板 · 小窝养成 · 同屏影院',
@@ -218,7 +218,7 @@ class _PairingScreenState extends State<PairingScreen> {
                   style: const TextStyle(color: Colors.black, fontWeight: FontWeight.w500),
                   decoration: _minimalField(
                     '你的昵称',
-                    '例如：小夏 / 宝宝',
+                    '宝宝',
                     'user',
                     Icons.person_outline,
                   ),
@@ -229,7 +229,7 @@ class _PairingScreenState extends State<PairingScreen> {
                   style: const TextStyle(color: Colors.black, fontWeight: FontWeight.w500),
                   decoration: _minimalField(
                     '设备备注',
-                    '例如：鸿蒙 / iQOO / iPhone',
+                    '例如：我的手机',
                     'smartphone',
                     Icons.smartphone_outlined,
                   ),

@@ -19,10 +19,28 @@ class _NestScreenState extends State<NestScreen> {
   String _petBubble = '今天也在乖乖等你们一起回来呀';
 
   static const _petImages = {
-    'cat': 'https://images.unsplash.com/photo-1514888286974-6c03e2ca1dba?w=600&q=80',
     'dog': 'https://images.unsplash.com/photo-1543466835-00a7907e9de1?w=600&q=80',
     'bunny': 'https://images.unsplash.com/photo-1585110396000-c9ffd4e4b308?w=600&q=80',
   };
+
+  Widget _buildPetImage(String petType, {double? width, double? height}) {
+    if (petType == 'cat') {
+      return Image.asset(
+        'assets/images/cat_avatar.jpg',
+        width: width,
+        height: height,
+        fit: BoxFit.cover,
+      );
+    }
+    return CachedNetworkImage(
+      imageUrl: _petImages[petType] ?? _petImages['dog']!,
+      width: width,
+      height: height,
+      fit: BoxFit.cover,
+      placeholder: (_, __) => Container(color: LuvColors.champagneBlush),
+      errorWidget: (_, __, ___) => Container(color: LuvColors.champagneBlush),
+    );
+  }
 
   static const _petLabels = {
     'cat': '猫咪',
@@ -92,7 +110,6 @@ class _NestScreenState extends State<NestScreen> {
   @override
   Widget build(BuildContext context) {
     final nest = widget.service.nest;
-    final petImg = _petImages[nest.petType] ?? _petImages['cat']!;
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(18, 22, 18, 110),
@@ -110,12 +127,7 @@ class _NestScreenState extends State<NestScreen> {
                     child: SizedBox(
                       width: 64,
                       height: 64,
-                      child: CachedNetworkImage(
-                        imageUrl: petImg,
-                        fit: BoxFit.cover,
-                        placeholder: (_, __) => Container(color: LuvColors.champagneBlush),
-                        errorWidget: (_, __, ___) => Container(color: LuvColors.champagneBlush),
-                      ),
+                      child: _buildPetImage(nest.petType, width: 64, height: 64),
                     ),
                   ),
                   const SizedBox(width: 14),
@@ -134,7 +146,7 @@ class _NestScreenState extends State<NestScreen> {
                           ),
                         ),
                         const SizedBox(height: 4),
-                        Text('点击名字可改名 · 心动值 ${nest.lovePoints}', style: LuvText.editorialLight),
+                        Text('点击名字可改名 · 心动值 ${nest.lovePoints} (今日 ${nest.dailyLoveEarned}/60)', style: LuvText.editorialLight),
                       ],
                     ),
                   ),
@@ -393,12 +405,7 @@ class _NestScreenState extends State<NestScreen> {
                               child: SizedBox(
                                 width: 58,
                                 height: 58,
-                                child: CachedNetworkImage(
-                                  imageUrl: petImg,
-                                  fit: BoxFit.cover,
-                                  placeholder: (_, __) => Container(color: LuvColors.roseSilk),
-                                  errorWidget: (_, __, ___) => Container(color: LuvColors.roseSilk),
-                                ),
+                                child: _buildPetImage(nest.petType, width: 58, height: 58),
                               ),
                             ),
                           ),

@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 
@@ -23,6 +24,27 @@ class _PlayScreenState extends State<PlayScreen> {
   bool _videoLoading = false;
   String? _videoError;
   int _lastSyncedAt = 0;
+  final _rng = Random();
+  String _lastIntimateResult = '点击下方按钮，给另一半发起突击查岗或色色小惩罚~';
+
+  static const _checkIns = [
+    ('突击查岗 · 现拍自拍', '30 秒内拍一张现在的样子发给我，超时就接受惩罚！', 30),
+    ('突击查岗 · 报备坐标', '立刻告诉我你在哪、旁边有谁，30 秒倒计时！', 30),
+    ('突击查岗 · 语音撒娇', '发一条 10 秒撩人语音给我听，不准敷衍哦~', 45),
+  ];
+
+  static const _punishments = [
+    '惩罚：发一张锁骨或腿部小特写照片给对方看',
+    '惩罚：立刻打一通语音电话，用最酥的声音叫 3 声老公/老婆',
+    '惩罚：下次见面时，乖乖站好被亲满 1 分钟不准躲',
+    '惩罚：写一句羞耻又撩人的情话设为对方桌面小组件',
+    '惩罚：晚上洗完澡发一张刚出浴的微湿自拍',
+    '惩罚：解锁对方任意一个不过分的亲密小要求（有效期 24 小时）',
+  ];
+
+  static const _diceParts = ['嘴唇', '耳朵', '锁骨', '脖子', '腰间', '手腕'];
+  static const _diceActions = ['轻吻', '轻咬', '舔舐', '吹气', '抱紧摩挲', '画圈轻抚'];
+  static const _diceDurations = ['10 秒', '30 秒', '1 分钟', '直到对方求饶'];
 
   static const _presets = [
     (
@@ -436,6 +458,113 @@ class _PlayScreenState extends State<PlayScreen> {
                   style: LuvText.editorialLightWhite,
                 ),
               ],
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+
+        // 3. 深夜小情趣 · 突击查岗 / 惩罚转盘 / 微醺骰子
+        AtelierCard(
+          color: LuvColors.champagneBlush,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Row(
+                children: [
+                  VectorIcon('flame', size: 20, color: Colors.black, fallback: Icons.local_fire_department),
+                  SizedBox(width: 8),
+                  Text('深夜小情趣 · 查岗与惩罚', style: LuvText.sectionTitle),
+                ],
+              ),
+              const SizedBox(height: 4),
+              const Text('点击会同步在对方手机弹窗提醒并震动，超适合异地升温', style: LuvText.editorialLight),
+              const SizedBox(height: 12),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(18),
+                ),
+                child: Text(_lastIntimateResult, style: LuvText.bodyRegular),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: GestureDetector(
+                      onTap: () {
+                        final pick = _checkIns[_rng.nextInt(_checkIns.length)];
+                        setState(() => _lastIntimateResult = '已发起【${pick.$1}】：${pick.$2}');
+                        widget.service.triggerIntimate(
+                          kind: 'check_in',
+                          title: pick.$1,
+                          detail: pick.$2,
+                          deadlineSec: pick.$3,
+                        );
+                      },
+                      child: Container(
+                        height: 46,
+                        decoration: BoxDecoration(
+                          color: LuvColors.obsidian,
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        alignment: Alignment.center,
+                        child: const Text('突击查岗', style: LuvText.labelBoldWhite),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: GestureDetector(
+                      onTap: () {
+                        final p = _punishments[_rng.nextInt(_punishments.length)];
+                        setState(() => _lastIntimateResult = p);
+                        widget.service.triggerIntimate(
+                          kind: 'punishment',
+                          title: '专属色色小惩罚',
+                          detail: p,
+                        );
+                      },
+                      child: Container(
+                        height: 46,
+                        decoration: BoxDecoration(
+                          color: LuvColors.velvetRose,
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        alignment: Alignment.center,
+                        child: const Text('惩罚转盘', style: LuvText.labelBoldWhite),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: GestureDetector(
+                      onTap: () {
+                        final part = _diceParts[_rng.nextInt(_diceParts.length)];
+                        final act = _diceActions[_rng.nextInt(_diceActions.length)];
+                        final dur = _diceDurations[_rng.nextInt(_diceDurations.length)];
+                        final res = '微醺骰子结果：$act对方的「$part」 · $dur';
+                        setState(() => _lastIntimateResult = res);
+                        widget.service.triggerIntimate(
+                          kind: 'dice',
+                          title: '微醺情趣骰子',
+                          detail: res,
+                        );
+                      },
+                      child: Container(
+                        height: 46,
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        alignment: Alignment.center,
+                        child: const Text('情趣骰子', style: LuvText.labelBold),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ],
           ),
         ),

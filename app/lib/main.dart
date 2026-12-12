@@ -108,20 +108,42 @@ class MainShell extends StatefulWidget {
   State<MainShell> createState() => _MainShellState();
 }
 
-class _MainShellState extends State<MainShell> {
+class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   int _tabIndex = 0;
   bool _showingDialog = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     widget.service.addListener(_handleEvents);
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     widget.service.removeListener(_handleEvents);
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    widget.service.onAppLifecycleChanged(state == AppLifecycleState.resumed);
+  }
+
+  String _pokeTitle(String pattern) {
+    switch (pattern) {
+      case 'heartbeat':
+        return '发来了「心跳震动」';
+      case 'kiss':
+        return '发来了「亲亲连震」';
+      case 'hug':
+        return '发来了「抱抱长震」';
+      case 'sos':
+        return '发来了「紧急呼唤」';
+      default:
+        return '发来了「心动震动」';
+    }
   }
 
   void _handleEvents() {
@@ -138,7 +160,7 @@ class _MainShellState extends State<MainShell> {
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
           title: const Text('手机状态查看申请', style: LuvText.sectionTitle),
           content: Text(
-            '${req.requesterName} 申请查看你当前的手机状态（电量、充电状态、网络类型），是否同意？\n\n本次授权 60 分钟，随时可一键撤回。',
+            '${req.requesterName} 申请查看你当前的手机状态（电量、充电状态、网络类型、亮屏状态），是否同意？\n\n本次授权 60 分钟，随时可一键撤回。',
             style: LuvText.bodyRegular,
           ),
           actions: [
@@ -198,21 +220,87 @@ class _MainShellState extends State<MainShell> {
     }
 
     final poke = widget.service.latestIncomingPoke;
-    if (poke != null) {
-      final msg = poke.message?.isNotEmpty == true ? '「${poke.message}」' : '';
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          backgroundColor: LuvColors.obsidian,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-          content: Text(
-            '${poke.senderName} 给你发来了心动震动 $msg',
-            style: LuvText.labelBoldWhite,
-          ),
-          duration: const Duration(seconds: 3),
-        ),
-      );
+    if (poke != null && !_showingDialog) {
+      _showingDialog = true;
       widget.service.clearLatestPoke();
+      final msg = poke.message?.isNotEmpty == true ? '\n\n悄悄话：「${poke.message}」' : '';
+      showDialog(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: Colors.white,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
+          title: Row(
+            children: [
+              const VectorIcon('heart-pulse', size: 22, color: Colors.black, fallback: Icons.favorite),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  '${poke.senderName} ${_pokeTitle(poke.pattern)}',
+                  style: LuvText.sectionTitle,
+                ),
+              ),
+            ],
+          ),
+          content: Text(
+            '你的手机刚刚收到专属震动提醒$msg',
+            style: LuvText.bodyRegular,
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('知道啦', style: LuvText.labelBold),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: LuvColors.velvetRose),
+              onPressed: () {
+                Navigator.pop(ctx);
+                widget.service.sendPoke('kiss', message: '回亲一口~');
+              },
+              child: const Text('回亲一口', style: LuvText.labelBoldWhite),
+            ),
+          ],
+        ),
+      ).whenComplete(() => _showingDialog = false);
+    }
+
+    final intimate = widget.service.latestIntimateEvent;
+    if (intimate != null && !_showingDialog) {
+      _showingDialog = true;
+      widget.service.clearLatestIntimate();
+      showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: LuvColors.obsidian,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
+          title: Row(
+            children: [
+              const VectorIcon('flame', size: 22, color: Colors.white, fallback: Icons.local_fire_department),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  '${intimate.senderName} · ${intimate.title}',
+                  style: LuvText.sectionTitleWhite,
+                ),
+              ),
+            ],
+          ),
+          content: Text(
+            '${intimate.detail}${intimate.deadlineSec != null ? '\n\n倒计时：${intimate.deadlineSec} 秒内完成，否则接受惩罚！' : ''}',
+            style: const TextStyle(color: Colors.white, fontSize: 15, height: 1.5),
+          ),
+          actions: [
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: LuvColors.velvetRose),
+              onPressed: () {
+                Navigator.pop(ctx);
+                widget.service.sendPoke('heartbeat', message: '收到！马上执行~');
+              },
+              child: const Text('收到，马上执行', style: LuvText.labelBoldWhite),
+            ),
+          ],
+        ),
+      ).whenComplete(() => _showingDialog = false);
     }
 
     final err = widget.service.lastError;

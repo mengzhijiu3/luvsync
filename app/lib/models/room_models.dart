@@ -172,6 +172,8 @@ class NestData {
   final int petHappiness;
   final int petHunger;
   final int lovePoints;
+  final int dailyLoveEarned;
+  final String dailyLoveDate;
   final List<String> ownedItems;
   final List<FurniturePlacement> placedItems;
 
@@ -181,6 +183,8 @@ class NestData {
     required this.petHappiness,
     required this.petHunger,
     required this.lovePoints,
+    this.dailyLoveEarned = 0,
+    this.dailyLoveDate = '',
     required this.ownedItems,
     required this.placedItems,
   });
@@ -191,6 +195,8 @@ class NestData {
         petHappiness: 80,
         petHunger: 75,
         lovePoints: 50,
+        dailyLoveEarned: 0,
+        dailyLoveDate: '',
         ownedItems: ['rug'],
         placedItems: [FurniturePlacement(itemId: 'rug', x: 0.5, y: 0.72)],
       );
@@ -201,6 +207,8 @@ class NestData {
         petHappiness: (json['petHappiness'] as num?)?.toInt() ?? 80,
         petHunger: (json['petHunger'] as num?)?.toInt() ?? 75,
         lovePoints: (json['lovePoints'] as num?)?.toInt() ?? 50,
+        dailyLoveEarned: (json['dailyLoveEarned'] as num?)?.toInt() ?? 0,
+        dailyLoveDate: json['dailyLoveDate'] as String? ?? '',
         ownedItems: (json['ownedItems'] as List<dynamic>? ?? [])
             .map((e) => e.toString())
             .toList(),
@@ -414,5 +422,38 @@ class ScreenShareSession {
         sharerId: json['sharerId'] as String? ?? '',
         viewerId: json['viewerId'] as String? ?? '',
         grantedUntil: (json['grantedUntil'] as num?)?.toInt() ?? 0,
+      );
+}
+
+class IntimateEvent {
+  final String id;
+  final String kind; // 'check_in' | 'punishment' | 'dice'
+  final String senderId;
+  final String senderName;
+  final String title;
+  final String detail;
+  final int? deadlineSec;
+  final int timestamp;
+
+  const IntimateEvent({
+    required this.id,
+    required this.kind,
+    required this.senderId,
+    required this.senderName,
+    required this.title,
+    required this.detail,
+    this.deadlineSec,
+    required this.timestamp,
+  });
+
+  factory IntimateEvent.fromJson(Map<String, dynamic> json) => IntimateEvent(
+        id: json['id'] as String? ?? '',
+        kind: json['kind'] as String? ?? 'check_in',
+        senderId: json['senderId'] as String? ?? '',
+        senderName: json['senderName'] as String? ?? 'Ta',
+        title: json['title'] as String? ?? '',
+        detail: json['detail'] as String? ?? '',
+        deadlineSec: (json['deadlineSec'] as num?)?.toInt(),
+        timestamp: (json['timestamp'] as num?)?.toInt() ?? 0,
       );
 }
