@@ -21,9 +21,28 @@ class RoomService extends ChangeNotifier {
 
   bool isConnected = false;
   bool isConnecting = false;
+  bool isLocalDemoMode = false;
   String? lastError;
 
   Map<String, RoomMember> members = {};
+  String anniversaryDate = DateTime.now().toIso8601String().substring(0, 10);
+  List<int> loveHistory = [18, 24, 31, 29, 38, 44, 50];
+  List<WishItem> wishes = [
+    WishItem(
+      id: 'w1',
+      title: '一起看一次日落海边',
+      done: false,
+      createdBy: '我们',
+      createdAt: 0,
+    ),
+    WishItem(
+      id: 'w2',
+      title: '连麦看完一部浪漫电影',
+      done: false,
+      createdBy: '我们',
+      createdAt: 0,
+    ),
+  ];
   WidgetNoteData? widgetNote;
   List<DrawStroke> strokes = [];
   Map<String, MoodData> moods = {};
@@ -57,12 +76,25 @@ class RoomService extends ChangeNotifier {
   final Battery _battery = Battery();
   final Connectivity _connectivity = Connectivity();
 
+  Future<void> enterLocalDemoMode({String name = '小夏'}) async {
+    isLocalDemoMode = true;
+    isConnected = false;
+    isConnecting = false;
+    userName = name.trim().isEmpty ? '小夏' : name.trim();
+    roomCode = 'DEMO88';
+    serverUrl = 'local://demo';
+    notifyListeners();
+  }
+
   Future<void> loadSavedConfig() async {
     final prefs = await SharedPreferences.getInstance();
     serverUrl = prefs.getString('serverUrl') ?? '';
     roomCode = prefs.getString('roomCode') ?? '';
     userId = prefs.getString('userId') ?? '';
     userName = prefs.getString('userName') ?? '';
+    if (serverUrl == 'local://demo') {
+      isLocalDemoMode = true;
+    }
     if (userId.isEmpty) {
       userId = 'u_${DateTime.now().millisecondsSinceEpoch}_${(100 + DateTime.now().millisecond % 899)}';
       await prefs.setString('userId', userId);
@@ -77,6 +109,7 @@ class RoomService extends ChangeNotifier {
     String? device,
   }) async {
     final prefs = await SharedPreferences.getInstance();
+    isLocalDemoMode = false;
     serverUrl = _normalizeHttpUrl(server);
     roomCode = code.trim().toUpperCase();
     userName = name.trim().isEmpty ? '我' : name.trim();
@@ -125,7 +158,9 @@ class RoomService extends ChangeNotifier {
   }
 
   Future<void> connect() async {
-    if (serverUrl.isEmpty || roomCode.isEmpty) return;
+    if (serverUrl.isEmpty || roomCode.isEmpty || isLocalDemoMode || serverUrl == 'local://demo') {
+      return;
+    }
     _manualDisconnect = false;
     _reconnectTimer?.cancel();
     isConnecting = true;
@@ -290,6 +325,36 @@ class RoomService extends ChangeNotifier {
           break;
         case 'gomoku_updated':
           gomoku = GomokuData.fromJson(msg['gomoku'] as Map<String, dynamic>);
+          if (msg['lovePoints'] != null) {
+            nest = NestData(
+              petName: nest.petName,
+              petType: nest.petType,
+              petHappiness: nest.petHappiness,
+              petHunger: nest.petHunger,
+              lovePoints: (msg['lovePoints'] as num).toInt(),
+              ownedItems: nest.ownedItems,
+              placedItems: nest.placedItems,
+            );
+          }
+          break;
+        case 'wishes_updated':
+          wishes = (msg['wishes'] as List<dynamic>? ?? [])
+              .map((e) => WishItem.fromJson(e as Map<String, dynamic>))
+              .toList();
+          if (msg['lovePoints'] != null) {
+            nest = NestData(
+              petName: nest.petName,
+              petType: nest.petType,
+              petHappiness: nest.petHappiness,
+              petHunger: nest.petHunger,
+              lovePoints: (msg['lovePoints'] as num).toInt(),
+              ownedItems: nest.ownedItems,
+              placedItems: nest.placedItems,
+            );
+          }
+          break;
+        case 'anniversary_updated':
+          anniversaryDate = msg['anniversaryDate'] as String? ?? anniversaryDate;
           break;
         case 'media_synced':
           mediaSync = MediaSyncData.fromJson(msg['mediaSync'] as Map<String, dynamic>);
@@ -383,6 +448,19 @@ class RoomService extends ChangeNotifier {
 
   void _applyInitState(Map<String, dynamic> state) {
     _applyMembers(state['members'] as Map<String, dynamic>? ?? {});
+    if (state['anniversaryDate'] is String) {
+      anniversaryDate = state['anniversaryDate'] as String;
+    }
+    if (state['loveHistory'] is List) {
+      loveHistory = (state['loveHistory'] as List<dynamic>)
+          .map((e) => (e as num).toInt())
+          .toList();
+    }
+    if (state['wishes'] is List) {
+      wishes = (state['wishes'] as List<dynamic>)
+          .map((e) => WishItem.fromJson(e as Map<String, dynamic>))
+          .toList();
+    }
     if (state['widget'] != null) {
       widgetNote = WidgetNoteData.fromJson(state['widget'] as Map<String, dynamic>);
     } else {
@@ -474,8 +552,18 @@ class RoomService extends ChangeNotifier {
     return null;
   }
 
-  // 业务操作封装
+  // 业务操作封装（支持在线同步 + 本地即时响应/演示模式）
   void sendWidgetNote(String note, {String? photoBase64}) {
+    widgetNote = WidgetNoteData(
+      note: note,
+      photoBase64: photoBase64,
+      senderId: userId,
+      senderName: userName.isEmpty ? '我' : userName,
+      updatedAt: DateTime.now().millisecondsSinceEpoch,
+    );
+    _bumpLovePoints(5);
+    _syncNativeWidget();
+    notifyListeners();
     send({
       'type': 'widget_update',
       'note': note,
@@ -484,6 +572,21 @@ class RoomService extends ChangeNotifier {
   }
 
   void sendPoke(String pattern, {List<int>? customPattern, String? message}) {
+    final poke = PokeItem(
+      id: '${DateTime.now().millisecondsSinceEpoch}',
+      senderId: userId,
+      senderName: userName.isEmpty ? '我' : userName,
+      pattern: pattern,
+      customPattern: customPattern,
+      message: message,
+      timestamp: DateTime.now().millisecondsSinceEpoch,
+    );
+    recentPokes = [...recentPokes, poke];
+    if (recentPokes.length > 10) {
+      recentPokes = recentPokes.sublist(recentPokes.length - 10);
+    }
+    _bumpLovePoints(2);
+    notifyListeners();
     send({
       'type': 'poke',
       'pattern': pattern,
@@ -498,14 +601,140 @@ class RoomService extends ChangeNotifier {
     send({'type': 'draw_stroke', 'stroke': stroke.toJson()});
   }
 
-  void undoStroke() => send({'type': 'draw_undo'});
-  void clearStrokes() => send({'type': 'draw_clear'});
+  void undoStroke() {
+    for (int i = strokes.length - 1; i >= 0; i--) {
+      if (strokes[i].userId == userId || !isConnected) {
+        strokes = [...strokes]..removeAt(i);
+        notifyListeners();
+        break;
+      }
+    }
+    send({'type': 'draw_undo'});
+  }
+
+  void clearStrokes() {
+    strokes = [];
+    notifyListeners();
+    send({'type': 'draw_clear'});
+  }
 
   void updateMood(String mood, {String? note}) {
+    final name = userName.isEmpty ? '我' : userName;
+    moods = {
+      ...moods,
+      userId: MoodData(
+        userId: userId,
+        name: name,
+        mood: mood,
+        note: note,
+        updatedAt: DateTime.now().millisecondsSinceEpoch,
+      ),
+    };
+    notifyListeners();
     send({'type': 'mood_update', 'mood': mood, if (note != null) 'note': note});
   }
 
-  void nestAction(String action, {String? itemId, double? x, double? y, String? petName}) {
+  void _bumpLovePoints(int delta) {
+    final nextPoints = (nest.lovePoints + delta).clamp(0, 99999);
+    nest = NestData(
+      petName: nest.petName,
+      petType: nest.petType,
+      petHappiness: nest.petHappiness,
+      petHunger: nest.petHunger,
+      lovePoints: nextPoints,
+      ownedItems: nest.ownedItems,
+      placedItems: nest.placedItems,
+    );
+    if (loveHistory.isNotEmpty) {
+      final updated = [...loveHistory];
+      updated[updated.length - 1] = nextPoints;
+      loveHistory = updated;
+    }
+  }
+
+  static const Map<String, int> _furniturePrices = {
+    'sofa': 30,
+    'plant': 15,
+    'lamp': 20,
+    'rug': 25,
+    'tv': 45,
+    'bed': 35,
+  };
+
+  void nestAction(
+    String action, {
+    String? itemId,
+    double? x,
+    double? y,
+    String? petName,
+    String? petType,
+  }) {
+    // 本地即时更新（离线/演示模式同样可流畅互动，在线时服务器广播会保持一致）
+    var happiness = nest.petHappiness;
+    var hunger = nest.petHunger;
+    var points = nest.lovePoints;
+    var name = nest.petName;
+    var type = nest.petType;
+    var owned = [...nest.ownedItems];
+    var placed = [...nest.placedItems];
+
+    if (action == 'feed_pet') {
+      if (points < 5) {
+        lastError = '心动值不足 5 点，去互动一下攒点心动值吧';
+        notifyListeners();
+        return;
+      }
+      points -= 5;
+      hunger = (hunger + 25).clamp(0, 100);
+      happiness = (happiness + 10).clamp(0, 100);
+    } else if (action == 'pet_cat') {
+      happiness = (happiness + 5).clamp(0, 100);
+      points += 1;
+    } else if (action == 'play_pet') {
+      happiness = (happiness + 12).clamp(0, 100);
+      hunger = (hunger - 5).clamp(0, 100);
+      points += 3;
+    } else if (action == 'rename_pet' && petName != null && petName.trim().isNotEmpty) {
+      name = petName.trim().length > 12 ? petName.trim().substring(0, 12) : petName.trim();
+    } else if (action == 'change_pet_type' && petType != null) {
+      type = petType;
+    } else if (action == 'buy_furniture' && itemId != null) {
+      final price = _furniturePrices[itemId] ?? 20;
+      if (owned.contains(itemId)) {
+        lastError = '已经拥有这件家具啦';
+        notifyListeners();
+        return;
+      }
+      if (points < price) {
+        lastError = '心动值不足，需要 $price 点';
+        notifyListeners();
+        return;
+      }
+      points -= price;
+      owned.add(itemId);
+      placed.add(FurniturePlacement(itemId: itemId, x: 0.5, y: 0.65));
+    } else if (action == 'place_furniture' && itemId != null && owned.contains(itemId)) {
+      final nx = (x ?? 0.5).clamp(0.08, 0.92);
+      final ny = (y ?? 0.65).clamp(0.2, 0.88);
+      final idx = placed.indexWhere((p) => p.itemId == itemId);
+      if (idx >= 0) {
+        placed[idx] = FurniturePlacement(itemId: itemId, x: nx, y: ny);
+      } else {
+        placed.add(FurniturePlacement(itemId: itemId, x: nx, y: ny));
+      }
+    }
+
+    nest = NestData(
+      petName: name,
+      petType: type,
+      petHappiness: happiness,
+      petHunger: hunger,
+      lovePoints: points,
+      ownedItems: owned,
+      placedItems: placed,
+    );
+    notifyListeners();
+
     send({
       'type': 'nest_action',
       'action': action,
@@ -513,14 +742,135 @@ class RoomService extends ChangeNotifier {
       if (x != null) 'x': x,
       if (y != null) 'y': y,
       if (petName != null) 'petName': petName,
+      if (petType != null) 'petType': petType,
     });
   }
 
+  bool _checkLocalGomokuWinner(List<List<int>> board, int row, int col, int player) {
+    const dirs = [
+      [0, 1],
+      [1, 0],
+      [1, 1],
+      [1, -1],
+    ];
+    for (final d in dirs) {
+      int count = 1;
+      for (int s = 1; s < 5; s++) {
+        final r = row + d[0] * s;
+        final c = col + d[1] * s;
+        if (r < 0 || r >= 15 || c < 0 || c >= 15 || board[r][c] != player) break;
+        count++;
+      }
+      for (int s = 1; s < 5; s++) {
+        final r = row - d[0] * s;
+        final c = col - d[1] * s;
+        if (r < 0 || r >= 15 || c < 0 || c >= 15 || board[r][c] != player) break;
+        count++;
+      }
+      if (count >= 5) return true;
+    }
+    return false;
+  }
+
   void makeGomokuMove(int row, int col) {
+    if (gomoku.winner != 0 || row < 0 || row >= 15 || col < 0 || col >= 15) return;
+    if (gomoku.board[row][col] != 0) return;
+
+    if (!isConnected) {
+      // 离线/单机双人同屏模式：黑白交替落子并即时判胜负
+      final newBoard = gomoku.board.map((r) => [...r]).toList();
+      final player = gomoku.currentTurn;
+      newBoard[row][col] = player;
+      final hist = [...gomoku.moveHistory, GomokuMove(row: row, col: col, player: player)];
+      final won = _checkLocalGomokuWinner(newBoard, row, col, player);
+      gomoku = GomokuData(
+        board: newBoard,
+        currentTurn: won ? player : (player == 1 ? 2 : 1),
+        winner: won ? player : 0,
+        lastMove: {'row': row, 'col': col},
+        moveHistory: hist,
+      );
+      if (won) _bumpLovePoints(15);
+      notifyListeners();
+      return;
+    }
+
     send({'type': 'game_move', 'row': row, 'col': col});
   }
 
-  void resetGomoku() => send({'type': 'game_reset'});
+  void undoGomoku() {
+    if (!isConnected) {
+      if (gomoku.moveHistory.isEmpty || gomoku.winner != 0) return;
+      final hist = [...gomoku.moveHistory];
+      final last = hist.removeLast();
+      final newBoard = gomoku.board.map((r) => [...r]).toList();
+      newBoard[last.row][last.col] = 0;
+      final prev = hist.isNotEmpty ? hist.last : null;
+      gomoku = GomokuData(
+        board: newBoard,
+        currentTurn: last.player,
+        winner: 0,
+        lastMove: prev == null ? null : {'row': prev.row, 'col': prev.col},
+        moveHistory: hist,
+      );
+      notifyListeners();
+      return;
+    }
+    send({'type': 'game_undo'});
+  }
+
+  void resetGomoku() {
+    gomoku = GomokuData.empty();
+    notifyListeners();
+    send({'type': 'game_reset'});
+  }
+
+  void addWish(String title) {
+    final t = title.trim();
+    if (t.isEmpty) return;
+    wishes = [
+      WishItem(
+        id: 'w_${DateTime.now().millisecondsSinceEpoch}',
+        title: t,
+        done: false,
+        createdBy: userName.isEmpty ? '我' : userName,
+        createdAt: DateTime.now().millisecondsSinceEpoch,
+      ),
+      ...wishes,
+    ];
+    notifyListeners();
+    send({'type': 'wish_add', 'title': t});
+  }
+
+  void toggleWish(String id) {
+    wishes = wishes.map((w) {
+      if (w.id != id) return w;
+      final nextDone = !w.done;
+      if (nextDone) _bumpLovePoints(10);
+      return WishItem(
+        id: w.id,
+        title: w.title,
+        done: nextDone,
+        createdBy: w.createdBy,
+        createdAt: w.createdAt,
+      );
+    }).toList();
+    notifyListeners();
+    send({'type': 'wish_toggle', 'id': id});
+  }
+
+  void deleteWish(String id) {
+    wishes = wishes.where((w) => w.id != id).toList();
+    notifyListeners();
+    send({'type': 'wish_delete', 'id': id});
+  }
+
+  void setAnniversaryDate(String date) {
+    if (date.trim().isEmpty) return;
+    anniversaryDate = date.trim();
+    notifyListeners();
+    send({'type': 'anniversary_set', 'date': anniversaryDate});
+  }
 
   void syncMedia({
     required String title,
@@ -528,6 +878,15 @@ class RoomService extends ChangeNotifier {
     required String action,
     required int positionSec,
   }) {
+    mediaSync = MediaSyncData(
+      title: title,
+      url: url,
+      action: action,
+      positionSec: positionSec,
+      updatedBy: userId,
+      updatedAt: DateTime.now().millisecondsSinceEpoch,
+    );
+    notifyListeners();
     send({
       'type': 'media_sync',
       'title': title,

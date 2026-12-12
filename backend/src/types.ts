@@ -66,6 +66,14 @@ export interface NestState {
   lastFedAt: number;
 }
 
+export interface WishItem {
+  id: string;
+  title: string;
+  done: boolean;
+  createdBy: string;
+  createdAt: number;
+}
+
 export interface GomokuState {
   board: number[][]; // 15x15: 0=empty, 1=player1, 2=player2
   currentTurn: 1 | 2;
@@ -73,6 +81,7 @@ export interface GomokuState {
   player2Id?: string;
   winner: 0 | 1 | 2 | 3; // 3 = draw
   lastMove?: { row: number; col: number };
+  moveHistory?: { row: number; col: number; player: 1 | 2 }[];
 }
 
 export interface MediaSyncState {
@@ -97,6 +106,9 @@ export interface PokeEvent {
 export interface RoomState {
   roomCode: string;
   createdAt: number;
+  anniversaryDate?: string;
+  loveHistory: number[];
+  wishes: WishItem[];
   members: Record<string, { userId: string; name: string; device: string; online: boolean; lastSeen: number }>;
   widget: WidgetState | null;
   strokes: DrawStroke[];
@@ -118,9 +130,14 @@ export type ClientMessage =
   | { type: 'draw_undo' }
   | { type: 'draw_clear' }
   | { type: 'mood_update'; mood: string; note?: string }
-  | { type: 'nest_action'; action: 'feed_pet' | 'pet_cat' | 'buy_furniture' | 'place_furniture' | 'rename_pet'; itemId?: string; x?: number; y?: number; petName?: string }
+  | { type: 'nest_action'; action: 'feed_pet' | 'pet_cat' | 'play_pet' | 'buy_furniture' | 'place_furniture' | 'rename_pet' | 'change_pet_type'; itemId?: string; x?: number; y?: number; petName?: string; petType?: 'cat' | 'dog' | 'bunny' }
   | { type: 'game_move'; row: number; col: number }
+  | { type: 'game_undo' }
   | { type: 'game_reset' }
+  | { type: 'wish_add'; title: string }
+  | { type: 'wish_toggle'; id: string }
+  | { type: 'wish_delete'; id: string }
+  | { type: 'anniversary_set'; date: string }
   | { type: 'media_sync'; title: string; url: string; action: 'play' | 'pause' | 'seek'; positionSec: number }
   | { type: 'status_request'; requestId: string }
   | { type: 'status_response'; requestId: string; requesterId: string; granted: boolean; durationMinutes?: number }

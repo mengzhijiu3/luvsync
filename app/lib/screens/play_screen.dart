@@ -1,5 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:video_player/video_player.dart';
+
 import '../services/room_service.dart';
+import '../theme/luv_theme.dart';
+import '../widgets/vector_icon.dart';
 
 class PlayScreen extends StatefulWidget {
   final RoomService service;
@@ -10,16 +14,131 @@ class PlayScreen extends StatefulWidget {
 }
 
 class _PlayScreenState extends State<PlayScreen> {
-  final _titleCtrl = TextEditingController(text: '一起看电影');
-  final _urlCtrl = TextEditingController();
-  final _posCtrl = TextEditingController(text: '0');
+  final _titleCtrl = TextEditingController(text: 'Sintel 浪漫短片');
+  final _urlCtrl = TextEditingController(
+    text: 'https://media.w3.org/2010/05/sintel/trailer.mp4',
+  );
+
+  VideoPlayerController? _videoCtrl;
+  bool _videoLoading = false;
+  String? _videoError;
+  int _lastSyncedAt = 0;
+
+  static const _presets = [
+    (
+      'Sintel 奇幻短片',
+      'https://media.w3.org/2010/05/sintel/trailer.mp4',
+    ),
+    (
+      'Big Buck 动画',
+      'https://www.w3schools.com/html/mov_bbb.mp4',
+    ),
+    (
+      '经典自然音频',
+      'https://interactive-examples.mdn.mozilla.net/media/cc0-audio/t-rex-roar.mp3',
+    ),
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    widget.service.addListener(_onServiceChanged);
+    _loadMedia(_urlCtrl.text, autoPlay: false);
+  }
 
   @override
   void dispose() {
+    widget.service.removeListener(_onServiceChanged);
+    _videoCtrl?.dispose();
     _titleCtrl.dispose();
     _urlCtrl.dispose();
-    _posCtrl.dispose();
     super.dispose();
+  }
+
+  void _onServiceChanged() {
+    final remote = widget.service.mediaSync;
+    if (remote == null || remote.updatedAt <= _lastSyncedAt) return;
+    _lastSyncedAt = remote.updatedAt;
+
+    if (remote.updatedBy != widget.service.userId) {
+      if (remote.url.isNotEmpty && remote.url != _urlCtrl.text.trim()) {
+        _titleCtrl.text = remote.title;
+        _urlCtrl.text = remote.url;
+        _loadMedia(remote.url, autoPlay: remote.action == 'play', seekSec: remote.positionSec);
+      } else if (_videoCtrl != null && _videoCtrl!.value.isInitialized) {
+        _videoCtrl!.seekTo(Duration(seconds: remote.positionSec));
+        if (remote.action == 'play') {
+          _videoCtrl!.play();
+        } else {
+          _videoCtrl!.pause();
+        }
+      }
+    }
+  }
+
+  Future<void> _loadMedia(String url, {bool autoPlay = false, int seekSec = 0}) async {
+    final trimmed = url.trim();
+    if (trimmed.isEmpty) return;
+
+    setState(() {
+      _videoLoading = true;
+      _videoError = null;
+    });
+
+    final old = _videoCtrl;
+    _videoCtrl = null;
+    await old?.dispose();
+
+    try {
+      final ctrl = VideoPlayerController.networkUrl(Uri.parse(trimmed));
+      await ctrl.initialize().timeout(const Duration(seconds: 15));
+      if (seekSec > 0) {
+        await ctrl.seekTo(Duration(seconds: seekSec));
+      }
+      if (autoPlay) {
+        await ctrl.play();
+      }
+      ctrl.addListener(() {
+        if (mounted) setState(() {});
+      });
+      if (!mounted) {
+        await ctrl.dispose();
+        return;
+      }
+      setState(() {
+        _videoCtrl = ctrl;
+        _videoLoading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _videoLoading = false;
+        _videoError = '音视频加载失败，请换一个直链（支持 .mp4 / .mp3）';
+      });
+    }
+  }
+
+  void _togglePlayAndSync() {
+    final ctrl = _videoCtrl;
+    if (ctrl == null || !ctrl.value.isInitialized) return;
+    final willPlay = !ctrl.value.isPlaying;
+    if (willPlay) {
+      ctrl.play();
+    } else {
+      ctrl.pause();
+    }
+    widget.service.syncMedia(
+      title: _titleCtrl.text.trim(),
+      url: _urlCtrl.text.trim(),
+      action: willPlay ? 'play' : 'pause',
+      positionSec: ctrl.value.position.inSeconds,
+    );
+  }
+
+  String _formatDuration(Duration d) {
+    final m = d.inMinutes.remainder(60).toString().padLeft(2, '0');
+    final s = d.inSeconds.remainder(60).toString().padLeft(2, '0');
+    return '$m:$s';
   }
 
   @override
@@ -29,167 +148,295 @@ class _PlayScreenState extends State<PlayScreen> {
 
     String turnText;
     if (g.winner == 1) {
-      turnText = '🎉 黑棋获胜！（双方小窝 +15 心动值）';
+      turnText = '黑棋获胜！小窝 +15 心动值';
     } else if (g.winner == 2) {
-      turnText = '🎉 白棋获胜！（双方小窝 +15 心动值）';
+      turnText = '白棋获胜！小窝 +15 心动值';
     } else if (g.winner == 3) {
-      turnText = '🤝 平局！（双方小窝 +8 心动值）';
+      turnText = '平局！小窝 +8 心动值';
     } else {
-      turnText = g.currentTurn == 1 ? '当前轮到：⚫ 黑棋落子' : '当前轮到：⚪ 白棋落子';
+      turnText = g.currentTurn == 1 ? '当前轮到：黑棋落子' : '当前轮到：白棋落子';
     }
 
+    final ctrl = _videoCtrl;
+    final initialized = ctrl != null && ctrl.value.isInitialized;
+    final durationSec = initialized ? ctrl.value.duration.inSeconds.clamp(1, 999999) : 1;
+    final posSec = initialized ? ctrl.value.position.inSeconds.clamp(0, durationSec) : 0;
+
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(18, 22, 18, 110),
       children: [
-        // 1. 双人五子棋
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    const Icon(Icons.grid_on, color: Color(0xFFFF4D6D)),
-                    const SizedBox(width: 8),
-                    const Text('双人联机五子棋', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                    const Spacer(),
-                    TextButton.icon(
-                      onPressed: widget.service.resetGomoku,
-                      icon: const Icon(Icons.refresh, size: 18),
-                      label: const Text('重开'),
-                    ),
-                  ],
-                ),
-                Text(turnText, style: TextStyle(fontSize: 13, color: Colors.pink.shade700)),
-                const SizedBox(height: 12),
-                AspectRatio(
-                  aspectRatio: 1,
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFF3D19E),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: const Color(0xFF9C6644), width: 2),
-                    ),
-                    child: LayoutBuilder(
-                      builder: (context, constraints) {
-                        final cell = constraints.maxWidth / 15;
-                        return GestureDetector(
-                          onTapDown: (details) {
-                            final col = (details.localPosition.dx / cell).floor().clamp(0, 14);
-                            final row = (details.localPosition.dy / cell).floor().clamp(0, 14);
-                            widget.service.makeGomokuMove(row, col);
-                          },
-                          child: CustomPaint(
-                            size: Size(constraints.maxWidth, constraints.maxHeight),
-                            painter: _GomokuPainter(
-                              board: g.board,
-                              lastMove: g.lastMove,
-                            ),
-                          ),
-                        );
-                      },
+        // 1. 双人五子棋（支持在线联机 + 离线双人对弈 + 悔棋）
+        AtelierCard(
+          color: Colors.white,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const VectorIcon('grid', size: 20, color: Colors.black, fallback: Icons.grid_on),
+                  const SizedBox(width: 8),
+                  const Expanded(child: Text('双人联机五子棋', style: LuvText.sectionTitle)),
+                  GestureDetector(
+                    onTap: widget.service.undoGomoku,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: LuvColors.silkCream,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Text('悔棋', style: LuvText.labelBold),
                     ),
                   ),
+                  const SizedBox(width: 8),
+                  GestureDetector(
+                    onTap: widget.service.resetGomoku,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: LuvColors.obsidian,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Text('重开', style: LuvText.labelBoldWhite),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(turnText, style: LuvText.editorialLight),
+              const SizedBox(height: 14),
+              AspectRatio(
+                aspectRatio: 1,
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFEBD9C5),
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final cell = constraints.maxWidth / 15;
+                      return GestureDetector(
+                        onTapDown: (details) {
+                          final col = (details.localPosition.dx / cell).floor().clamp(0, 14);
+                          final row = (details.localPosition.dy / cell).floor().clamp(0, 14);
+                          widget.service.makeGomokuMove(row, col);
+                        },
+                        child: CustomPaint(
+                          size: Size(constraints.maxWidth, constraints.maxHeight),
+                          painter: _GomokuPainter(
+                            board: g.board,
+                            lastMove: g.lastMove,
+                          ),
+                        ),
+                      );
+                    },
+                  ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 16),
 
-        // 2. 同步看片 / 听歌进度条
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Row(
-                  children: [
-                    Icon(Icons.play_circle_outline, color: Color(0xFFFF4D6D)),
-                    SizedBox(width: 8),
-                    Text('同屏听歌 / 看视频进度同步', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                  ],
+        // 2. 同屏音视频播放器（真正可播放 + 进度同步）
+        AtelierCard(
+          color: LuvColors.obsidian,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Row(
+                children: [
+                  VectorIcon('film', size: 20, color: Colors.white, fallback: Icons.movie_outlined),
+                  SizedBox(width: 8),
+                  Text('同屏私人影院 · 音乐厅', style: LuvText.sectionTitleWhite),
+                ],
+              ),
+              const SizedBox(height: 4),
+              const Text('支持在线视频/音频直链，播放与进度条实时同步给对方', style: LuvText.editorialLightWhite),
+              const SizedBox(height: 14),
+
+              // 播放器视口
+              ClipRRect(
+                borderRadius: BorderRadius.circular(20),
+                child: Container(
+                  height: 195,
+                  width: double.infinity,
+                  color: Colors.black,
+                  child: _videoLoading
+                      ? const Center(child: CircularProgressIndicator(color: Colors.white))
+                      : _videoError != null
+                          ? Center(
+                              child: Padding(
+                                padding: const EdgeInsets.all(16),
+                                child: Text(_videoError!, style: LuvText.labelBoldWhite, textAlign: TextAlign.center),
+                              ),
+                            )
+                          : initialized
+                              ? (ctrl.value.size.width > 0
+                                  ? Center(
+                                      child: AspectRatio(
+                                        aspectRatio: ctrl.value.aspectRatio,
+                                        child: VideoPlayer(ctrl),
+                                      ),
+                                    )
+                                  : const Center(
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          VectorIcon('music', size: 36, color: Colors.white, fallback: Icons.music_note),
+                                          SizedBox(height: 8),
+                                          Text('音频正在同屏播放通道中', style: LuvText.labelBoldWhite),
+                                        ],
+                                      ),
+                                    ))
+                              : const Center(
+                                  child: Text('点击下方预设或输入直链即可播放', style: LuvText.editorialLightWhite),
+                                ),
                 ),
-                const SizedBox(height: 8),
-                if (media != null)
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(12),
-                    margin: const EdgeInsets.only(bottom: 10),
-                    decoration: BoxDecoration(
-                      color: Colors.pink.shade50,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Text(
-                      '正在同步：${media.title}\n状态：${media.action == "play" ? "▶ 播放中" : "⏸ 已暂停"} · 进度 ${media.positionSec} 秒\n${media.url.isNotEmpty ? "链接：${media.url}" : ""}',
-                      style: const TextStyle(fontSize: 13),
-                    ),
+              ),
+              const SizedBox(height: 10),
+
+              if (initialized) ...[
+                SliderTheme(
+                  data: SliderThemeData(
+                    activeTrackColor: LuvColors.velvetRose,
+                    inactiveTrackColor: Colors.white.withValues(alpha: 0.25),
+                    thumbColor: Colors.white,
                   ),
-                TextField(
-                  controller: _titleCtrl,
-                  decoration: const InputDecoration(
-                    labelText: '影片或歌曲名称',
-                    border: OutlineInputBorder(),
-                    isDense: true,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: _urlCtrl,
-                  decoration: const InputDecoration(
-                    labelText: '视频/音乐链接（可选）',
-                    border: OutlineInputBorder(),
-                    isDense: true,
+                  child: Slider(
+                    value: posSec.toDouble(),
+                    min: 0,
+                    max: durationSec.toDouble(),
+                    onChanged: (v) async {
+                      final sec = v.round();
+                      await ctrl.seekTo(Duration(seconds: sec));
+                      widget.service.syncMedia(
+                        title: _titleCtrl.text.trim(),
+                        url: _urlCtrl.text.trim(),
+                        action: ctrl.value.isPlaying ? 'play' : 'pause',
+                        positionSec: sec,
+                      );
+                    },
                   ),
                 ),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: _posCtrl,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
-                    labelText: '当前进度（秒）',
-                    border: OutlineInputBorder(),
-                    isDense: true,
-                  ),
-                ),
-                const SizedBox(height: 10),
                 Row(
                   children: [
-                    Expanded(
-                      child: FilledButton.icon(
-                        onPressed: () {
-                          widget.service.syncMedia(
-                            title: _titleCtrl.text.trim(),
-                            url: _urlCtrl.text.trim(),
-                            action: 'play',
-                            positionSec: int.tryParse(_posCtrl.text.trim()) ?? 0,
-                          );
-                        },
-                        icon: const Icon(Icons.play_arrow),
-                        label: const Text('同步播放'),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: () {
-                          widget.service.syncMedia(
-                            title: _titleCtrl.text.trim(),
-                            url: _urlCtrl.text.trim(),
-                            action: 'pause',
-                            positionSec: int.tryParse(_posCtrl.text.trim()) ?? 0,
-                          );
-                        },
-                        icon: const Icon(Icons.pause),
-                        label: const Text('同步暂停'),
-                      ),
-                    ),
+                    Text(_formatDuration(ctrl.value.position), style: LuvText.editorialLightWhite),
+                    const Spacer(),
+                    Text(_formatDuration(ctrl.value.duration), style: LuvText.editorialLightWhite),
                   ],
                 ),
+                const SizedBox(height: 10),
               ],
-            ),
+
+              // 预设频道
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: _presets.map((p) {
+                  return GestureDetector(
+                    onTap: () {
+                      _titleCtrl.text = p.$1;
+                      _urlCtrl.text = p.$2;
+                      _loadMedia(p.$2, autoPlay: true);
+                      widget.service.syncMedia(
+                        title: p.$1,
+                        url: p.$2,
+                        action: 'play',
+                        positionSec: 0,
+                      );
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                      decoration: BoxDecoration(
+                        color: LuvColors.charcoalCard,
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Text(p.$1, style: LuvText.labelBoldWhite),
+                    ),
+                  );
+                }).toList(),
+              ),
+              const SizedBox(height: 12),
+
+              TextField(
+                controller: _urlCtrl,
+                style: const TextStyle(color: Colors.white, fontSize: 13),
+                decoration: InputDecoration(
+                  hintText: '粘贴任意 .mp4 / .mp3 直链...',
+                  hintStyle: const TextStyle(color: Colors.white, fontWeight: FontWeight.w300, fontSize: 13),
+                  filled: true,
+                  fillColor: LuvColors.charcoalCard,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(16),
+                    borderSide: BorderSide.none,
+                  ),
+                  isDense: true,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: GestureDetector(
+                      onTap: () {
+                        _loadMedia(_urlCtrl.text, autoPlay: true);
+                        widget.service.syncMedia(
+                          title: _titleCtrl.text.trim(),
+                          url: _urlCtrl.text.trim(),
+                          action: 'play',
+                          positionSec: 0,
+                        );
+                      },
+                      child: Container(
+                        height: 44,
+                        decoration: BoxDecoration(
+                          color: LuvColors.charcoalCard,
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        alignment: Alignment.center,
+                        child: const Text('加载并同步', style: LuvText.labelBoldWhite),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: GestureDetector(
+                      onTap: _togglePlayAndSync,
+                      child: Container(
+                        height: 44,
+                        decoration: BoxDecoration(
+                          color: LuvColors.velvetRose,
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            VectorIcon(
+                              initialized && ctrl.value.isPlaying ? 'pause' : 'play',
+                              size: 16,
+                              color: Colors.white,
+                              fallback: initialized && ctrl.value.isPlaying ? Icons.pause : Icons.play_arrow,
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              initialized && ctrl.value.isPlaying ? '同步暂停' : '同步播放',
+                              style: LuvText.labelBoldWhite,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              if (media != null) ...[
+                const SizedBox(height: 10),
+                Text(
+                  '当前同步状态：${media.title} · ${media.action == "play" ? "播放中" : "已暂停"} (${media.positionSec}s)',
+                  style: LuvText.editorialLightWhite,
+                ),
+              ],
+            ],
           ),
         ),
       ],
@@ -207,7 +454,7 @@ class _GomokuPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final cell = size.width / 15;
     final linePaint = Paint()
-      ..color = const Color(0xFF7F5539)
+      ..color = Colors.black.withValues(alpha: 0.45)
       ..strokeWidth = 1.0;
 
     for (var i = 0; i < 15; i++) {
@@ -223,18 +470,8 @@ class _GomokuPainter extends CustomPainter {
         final center = Offset((c + 0.5) * cell, (r + 0.5) * cell);
         final piecePaint = Paint()..color = v == 1 ? Colors.black : Colors.white;
         canvas.drawCircle(center, cell * 0.4, piecePaint);
-        if (v == 2) {
-          canvas.drawCircle(
-            center,
-            cell * 0.4,
-            Paint()
-              ..color = Colors.black26
-              ..style = PaintingStyle.stroke
-              ..strokeWidth = 1,
-          );
-        }
         if (lastMove != null && lastMove!['row'] == r && lastMove!['col'] == c) {
-          canvas.drawCircle(center, cell * 0.12, Paint()..color = const Color(0xFFFF4D6D));
+          canvas.drawCircle(center, cell * 0.12, Paint()..color = LuvColors.velvetRose);
         }
       }
     }

@@ -1,7 +1,7 @@
 name: luvsync
 description: "LuvSync - 情侣远程互动专属 App（桌面传图纸条、心动震动、双人画板、小窝养成、同屏五子棋/看片、授权状态查看）"
 publish_to: "none"
-version: 1.0.0+1
+version: 1.0.0+2
 
 environment:
   sdk: ">=3.3.0 <4.0.0"
@@ -16,6 +16,10 @@ dependencies:
   image_picker: ^1.1.2
   battery_plus: ^6.1.0
   connectivity_plus: ^6.1.0
+  flutter_svg: ^2.0.16
+  fl_chart: ^0.69.2
+  video_player: ^2.9.2
+  cached_network_image: ^3.4.1
 
 dev_dependencies:
   flutter_test:

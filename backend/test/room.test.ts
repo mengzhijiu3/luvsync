@@ -176,4 +176,26 @@ describe('LuvSync Room Logic', () => {
     expect(room.screenShare).toBeNull();
     expect((stopRes.broadcast as any).type).toBe('screen_stopped');
   });
+
+  test('wishes, anniversary, pet type, and gomoku undo work properly', () => {
+    const room = createInitialRoomState('LUV888', 1000);
+    handleRoomMessage(room, 'u1', '小夏', { type: 'anniversary_set', date: '2024-05-20' });
+    expect(room.anniversaryDate).toBe('2024-05-20');
+
+    handleRoomMessage(room, 'u1', '小夏', { type: 'wish_add', title: '一起去迪士尼' }, 2000);
+    const added = room.wishes[0];
+    expect(added.title).toBe('一起去迪士尼');
+    handleRoomMessage(room, 'u2', 'Ta', { type: 'wish_toggle', id: added.id }, 2500);
+    expect(room.wishes[0].done).toBe(true);
+    expect(room.nest.lovePoints).toBe(60);
+
+    handleRoomMessage(room, 'u1', '小夏', { type: 'nest_action', action: 'change_pet_type', petType: 'bunny' });
+    expect(room.nest.petType).toBe('bunny');
+
+    handleRoomMessage(room, 'u1', 'A', { type: 'game_move', row: 7, col: 7 });
+    expect(room.gomoku.board[7][7]).toBe(1);
+    handleRoomMessage(room, 'u2', 'B', { type: 'game_undo' });
+    expect(room.gomoku.board[7][7]).toBe(0);
+    expect(room.gomoku.currentTurn).toBe(1);
+  });
 });

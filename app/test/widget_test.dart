@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:luvsync/models/room_models.dart';
+import 'package:luvsync/services/room_service.dart';
 
 void main() {
   test('NestData.empty initializes with default pet and lovePoints', () {
@@ -14,5 +15,27 @@ void main() {
     expect(g.board.length, 15);
     expect(g.board[0].length, 15);
     expect(g.winner, 0);
+  });
+
+  test('RoomService supports local interactive pet, gomoku, and wishes', () async {
+    final service = RoomService();
+    await service.enterLocalDemoMode(name: '小夏');
+    expect(service.isLocalDemoMode, true);
+
+    service.nestAction('rename_pet', petName: '小橘');
+    expect(service.nest.petName, '小橘');
+
+    service.nestAction('change_pet_type', petType: 'bunny');
+    expect(service.nest.petType, 'bunny');
+
+    service.makeGomokuMove(7, 7);
+    expect(service.gomoku.board[7][7], 1);
+    service.undoGomoku();
+    expect(service.gomoku.board[7][7], 0);
+
+    service.addWish('一起看日落');
+    expect(service.wishes.first.title, '一起看日落');
+    service.toggleWish(service.wishes.first.id);
+    expect(service.wishes.first.done, true);
   });
 }

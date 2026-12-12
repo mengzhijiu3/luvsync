@@ -31,6 +31,7 @@ export function createInitialGomoku(): GomokuState {
     board: createEmptyBoard(),
     currentTurn: 1,
     winner: 0,
+    moveHistory: [],
   };
 }
 
@@ -38,6 +39,12 @@ export function createInitialRoomState(roomCode: string, now = Date.now()): Room
   return {
     roomCode,
     createdAt: now,
+    anniversaryDate: new Date(now).toISOString().slice(0, 10),
+    loveHistory: [18, 24, 31, 29, 38, 44, 50],
+    wishes: [
+      { id: 'w1', title: '一起看一次日落海边', done: false, createdBy: 'system', createdAt: now },
+      { id: 'w2', title: '连麦看完一部浪漫电影', done: false, createdBy: 'system', createdAt: now },
+    ],
     members: {},
     widget: null,
     strokes: [],
@@ -107,6 +114,9 @@ export function sanitizeRoomForUser(state: RoomState, viewerId: string, now = Da
 
   return {
     roomCode: state.roomCode,
+    anniversaryDate: state.anniversaryDate ?? new Date(state.createdAt).toISOString().slice(0, 10),
+    loveHistory: state.loveHistory ?? [18, 24, 31, 29, 38, 44, 50],
+    wishes: state.wishes ?? [],
     members: state.members,
     widget: state.widget,
     strokes: state.strokes,
@@ -244,8 +254,16 @@ export function handleRoomMessage(
     } else if (msg.action === 'pet_cat') {
       nest.petHappiness = Math.min(100, nest.petHappiness + 5);
       nest.lovePoints += 1;
+    } else if (msg.action === 'play_pet') {
+      nest.petHappiness = Math.min(100, nest.petHappiness + 12);
+      nest.petHunger = Math.max(0, nest.petHunger - 5);
+      nest.lovePoints += 3;
     } else if (msg.action === 'rename_pet' && msg.petName) {
       nest.petName = msg.petName.trim().slice(0, 12) || nest.petName;
+    } else if (msg.action === 'change_pet_type' && msg.petType) {
+      if (msg.petType === 'cat' || msg.petType === 'dog' || msg.petType === 'bunny') {
+        nest.petType = msg.petType;
+      }
     } else if (msg.action === 'buy_furniture' && msg.itemId) {
       const item = FURNITURE_CATALOG[msg.itemId];
       if (!item) {
@@ -299,6 +317,8 @@ export function handleRoomMessage(
 
     g.board[row][col] = playerNum;
     g.lastMove = { row, col };
+    if (!g.moveHistory) g.moveHistory = [];
+    g.moveHistory.push({ row, col, player: playerNum });
 
     if (checkGomokuWinner(g.board, row, col, playerNum)) {
       g.winner = playerNum;
@@ -316,11 +336,78 @@ export function handleRoomMessage(
     };
   }
 
+  if (msg.type === 'game_undo') {
+    const g = state.gomoku;
+    if (!g.moveHistory || g.moveHistory.length === 0 || g.winner !== 0) {
+      return { stateChanged: false };
+    }
+    const last = g.moveHistory.pop()!;
+    g.board[last.row][last.col] = 0;
+    g.currentTurn = last.player;
+    const prev = g.moveHistory[g.moveHistory.length - 1];
+    g.lastMove = prev ? { row: prev.row, col: prev.col } : undefined;
+    return {
+      stateChanged: true,
+      broadcast: { type: 'gomoku_updated', gomoku: g, lovePoints: state.nest.lovePoints },
+    };
+  }
+
   if (msg.type === 'game_reset') {
     state.gomoku = createInitialGomoku();
     return {
       stateChanged: true,
       broadcast: { type: 'gomoku_updated', gomoku: state.gomoku, lovePoints: state.nest.lovePoints },
+    };
+  }
+
+  if (msg.type === 'wish_add') {
+    const title = (msg.title ?? '').trim().slice(0, 60);
+    if (!title) return { stateChanged: false };
+    if (!state.wishes) state.wishes = [];
+    state.wishes.unshift({
+      id: `w_${now}_${Math.random().toString(36).slice(2, 6)}`,
+      title,
+      done: false,
+      createdBy: senderName,
+      createdAt: now,
+    });
+    if (state.wishes.length > 30) state.wishes = state.wishes.slice(0, 30);
+    return {
+      stateChanged: true,
+      broadcast: { type: 'wishes_updated', wishes: state.wishes },
+    };
+  }
+
+  if (msg.type === 'wish_toggle') {
+    if (!state.wishes) state.wishes = [];
+    const target = state.wishes.find((w) => w.id === msg.id);
+    if (!target) return { stateChanged: false };
+    target.done = !target.done;
+    if (target.done) {
+      state.nest.lovePoints += 10;
+    }
+    return {
+      stateChanged: true,
+      broadcast: { type: 'wishes_updated', wishes: state.wishes, lovePoints: state.nest.lovePoints },
+    };
+  }
+
+  if (msg.type === 'wish_delete') {
+    if (!state.wishes) state.wishes = [];
+    state.wishes = state.wishes.filter((w) => w.id !== msg.id);
+    return {
+      stateChanged: true,
+      broadcast: { type: 'wishes_updated', wishes: state.wishes },
+    };
+  }
+
+  if (msg.type === 'anniversary_set') {
+    const date = (msg.date ?? '').trim().slice(0, 20);
+    if (!date) return { stateChanged: false };
+    state.anniversaryDate = date;
+    return {
+      stateChanged: true,
+      broadcast: { type: 'anniversary_updated', anniversaryDate: state.anniversaryDate },
     };
   }
 

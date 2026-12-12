@@ -1,10 +1,14 @@
 import 'dart:convert';
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../services/native_bridge.dart';
 import '../services/room_service.dart';
+import '../theme/luv_theme.dart';
+import '../widgets/vector_icon.dart';
 import 'pairing_screen.dart';
 import 'screen_viewer_screen.dart';
 
@@ -20,17 +24,43 @@ class _HomeScreenState extends State<HomeScreen> {
   final _noteCtrl = TextEditingController();
   final _pokeMsgCtrl = TextEditingController();
   final _moodNoteCtrl = TextEditingController();
+  final _wishCtrl = TextEditingController();
   String? _pendingPhotoBase64;
   String _selectedMood = '想你';
 
   static const _moods = ['开心', '想你', '犯困', '忙碌', '委屈', '元气满满'];
+  static const _heroPhoto =
+      'https://images.unsplash.com/photo-1516589178581-6cd7833ae3b2?w=900&q=80';
 
   @override
   void dispose() {
     _noteCtrl.dispose();
     _pokeMsgCtrl.dispose();
     _moodNoteCtrl.dispose();
+    _wishCtrl.dispose();
     super.dispose();
+  }
+
+  int _daysTogether(String dateStr) {
+    final parsed = DateTime.tryParse(dateStr);
+    if (parsed == null) return 1;
+    final diff = DateTime.now().difference(parsed).inDays;
+    return diff < 1 ? 1 : diff + 1;
+  }
+
+  Future<void> _pickAnniversary() async {
+    final initial = DateTime.tryParse(widget.service.anniversaryDate) ?? DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: initial,
+      firstDate: DateTime(2005),
+      lastDate: DateTime.now(),
+    );
+    if (picked != null) {
+      final formatted =
+          '${picked.year}-${picked.month.toString().padLeft(2, '0')}-${picked.day.toString().padLeft(2, '0')}';
+      widget.service.setAnniversaryDate(formatted);
+    }
   }
 
   Future<void> _pickPhoto() async {
@@ -50,7 +80,10 @@ class _HomeScreenState extends State<HomeScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('选择图片失败: $e')),
+          SnackBar(
+            backgroundColor: LuvColors.obsidian,
+            content: Text('选择图片失败: $e', style: LuvText.labelBoldWhite),
+          ),
         );
       }
     }
@@ -60,18 +93,24 @@ class _HomeScreenState extends State<HomeScreen> {
     final text = _noteCtrl.text.trim();
     if (text.isEmpty && _pendingPhotoBase64 == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('写一句话或选一张照片再发送吧')),
+        const SnackBar(
+          backgroundColor: LuvColors.obsidian,
+          content: Text('写一句话或选一张照片再发送吧', style: LuvText.labelBoldWhite),
+        ),
       );
       return;
     }
     widget.service.sendWidgetNote(
-      text.isEmpty ? '给你发了一张照片 📸' : text,
+      text.isEmpty ? '给你发了一张照片' : text,
       photoBase64: _pendingPhotoBase64,
     );
     _noteCtrl.clear();
     setState(() => _pendingPhotoBase64 = null);
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('已发送到对方桌面小组件和主页 💌')),
+      const SnackBar(
+        backgroundColor: LuvColors.obsidian,
+        content: Text('已同步到对方桌面小组件与主页', style: LuvText.labelBoldWhite),
+      ),
     );
   }
 
@@ -81,490 +120,818 @@ class _HomeScreenState extends State<HomeScreen> {
     final partner = s.partner;
     final partnerStatus = s.partnerPhoneStatus;
     final widgetData = s.widgetNote;
+    final days = _daysTogether(s.anniversaryDate);
 
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(18, 22, 18, 110),
       children: [
-        // 顶部状态栏
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Row(
-              children: [
-                CircleAvatar(
-                  backgroundColor: s.isConnected ? Colors.pink.shade50 : Colors.grey.shade200,
-                  child: Icon(
-                    Icons.favorite,
-                    color: s.isConnected ? const Color(0xFFFF4D6D) : Colors.grey,
-                  ),
+        // 1. 高定浪漫封面 + 在一起天数 + 连接胶囊
+        ClipRRect(
+          borderRadius: BorderRadius.circular(32),
+          child: Stack(
+            children: [
+              SizedBox(
+                height: 230,
+                width: double.infinity,
+                child: CachedNetworkImage(
+                  imageUrl: _heroPhoto,
+                  fit: BoxFit.cover,
+                  placeholder: (_, __) => Container(color: LuvColors.champagneBlush),
+                  errorWidget: (_, __, ___) => Container(color: LuvColors.champagneBlush),
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Text(
-                            '房间 ${s.roomCode}',
-                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-                          ),
-                          const SizedBox(width: 6),
-                          GestureDetector(
-                            onTap: () {
-                              Clipboard.setData(ClipboardData(text: s.roomCode));
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(content: Text('房间号已复制，快发给 Ta 吧')),
-                              );
-                            },
-                            child: const Icon(Icons.copy, size: 15, color: Colors.grey),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        s.isConnected
-                            ? (partner == null
-                                ? '已连接，等待对方加入房间...'
-                                : '${partner.name} (${partner.device}) · ${partner.online ? "在线" : "离线"}')
-                            : (s.isConnecting ? '正在连接服务器...' : '未连接（点击右侧重连）'),
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: partner?.online == true ? Colors.green.shade700 : Colors.grey.shade600,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                IconButton(
-                  tooltip: '切换房间/服务器',
-                  icon: const Icon(Icons.settings_outlined),
-                  onPressed: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => PairingScreen(service: s)),
-                    );
-                  },
-                ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
-
-        // 1. 桌面传纸条 / 传照片
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Row(
-                  children: [
-                    Icon(Icons.sticky_note_2_outlined, color: Color(0xFFFF4D6D)),
-                    SizedBox(width: 8),
-                    Text('桌面小组件 · 传纸条 / 照片', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                if (widgetData != null) ...[
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFFF0F3),
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '${widgetData.senderName} 的最新留言：',
-                          style: TextStyle(fontSize: 12, color: Colors.pink.shade700),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(widgetData.note, style: const TextStyle(fontSize: 15)),
-                        if (widgetData.photoBase64 != null && widgetData.photoBase64!.isNotEmpty) ...[
-                          const SizedBox(height: 8),
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(10),
-                            child: Image.memory(
-                              base64Decode(widgetData.photoBase64!),
-                              height: 160,
-                              width: double.infinity,
-                              fit: BoxFit.cover,
-                            ),
-                          ),
-                        ],
+              ),
+              Positioned.fill(
+                child: Container(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Colors.black.withValues(alpha: 0.2),
+                        Colors.black.withValues(alpha: 0.72),
                       ],
                     ),
                   ),
-                  const SizedBox(height: 12),
-                ],
-                TextField(
-                  controller: _noteCtrl,
-                  maxLines: 2,
-                  decoration: const InputDecoration(
-                    hintText: '写一句想显示在对方桌面小组件上的话...',
-                    border: OutlineInputBorder(),
-                  ),
                 ),
-                if (_pendingPhotoBase64 != null) ...[
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      const Icon(Icons.image, size: 16, color: Colors.green),
-                      const SizedBox(width: 4),
-                      const Text('已选择 1 张照片', style: TextStyle(fontSize: 12, color: Colors.green)),
-                      const Spacer(),
-                      TextButton(
-                        onPressed: () => setState(() => _pendingPhotoBase64 = null),
-                        child: const Text('移除'),
-                      ),
-                    ],
-                  ),
-                ],
-                const SizedBox(height: 10),
-                Row(
+              ),
+              Positioned(
+                top: 16,
+                left: 16,
+                right: 16,
+                child: Row(
                   children: [
-                    OutlinedButton.icon(
-                      onPressed: _pickPhoto,
-                      icon: const Icon(Icons.photo_outlined),
-                      label: const Text('选照片'),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: FilledButton.icon(
-                        onPressed: _sendNoteAndPhoto,
-                        icon: const Icon(Icons.send),
-                        label: const Text('同步到对方桌面'),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
-
-        // 2. 远程“想你了”自定义震动
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Row(
-                  children: [
-                    Icon(Icons.vibration, color: Color(0xFFFF4D6D)),
-                    SizedBox(width: 8),
-                    Text('想你了 · 远程心跳震动', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: _pokeMsgCtrl,
-                  decoration: const InputDecoration(
-                    hintText: '附带一句悄悄话（可选），如：快看手机~',
-                    border: OutlineInputBorder(),
-                    isDense: true,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    _pokeButton('💓 心跳震动', 'heartbeat'),
-                    _pokeButton('💋 亲亲连震', 'kiss'),
-                    _pokeButton('🫂 抱抱长震', 'hug'),
-                    _pokeButton('🆘 紧急呼唤', 'sos'),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
-
-        // 3. 心情同步
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Row(
-                  children: [
-                    Icon(Icons.mood, color: Color(0xFFFF4D6D)),
-                    SizedBox(width: 8),
-                    Text('今日心情同步', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                if (s.moods.isNotEmpty)
-                  ...s.moods.values.map(
-                    (m) => Padding(
-                      padding: const EdgeInsets.only(bottom: 6),
-                      child: Text(
-                        '• ${m.name}：${m.mood}${m.note?.isNotEmpty == true ? "（${m.note}）" : ""}',
-                        style: const TextStyle(fontSize: 14),
-                      ),
-                    ),
-                  ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 6,
-                  children: _moods
-                      .map(
-                        (m) => ChoiceChip(
-                          label: Text(m),
-                          selected: _selectedMood == m,
-                          onSelected: (_) => setState(() => _selectedMood = m),
-                        ),
-                      )
-                      .toList(),
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _moodNoteCtrl,
-                        decoration: const InputDecoration(
-                          hintText: '补充一句状态...',
-                          border: OutlineInputBorder(),
-                          isDense: true,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    FilledButton(
-                      onPressed: () {
-                        s.updateMood(_selectedMood, note: _moodNoteCtrl.text.trim());
-                        _moodNoteCtrl.clear();
+                    GestureDetector(
+                      onTap: () {
+                        Clipboard.setData(ClipboardData(text: s.roomCode));
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            backgroundColor: LuvColors.obsidian,
+                            content: Text('房间号已复制，快发给 Ta 吧', style: LuvText.labelBoldWhite),
+                          ),
+                        );
                       },
-                      child: const Text('更新'),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
-
-        // 4. 授权查看对方手机状态
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Row(
-                  children: [
-                    Icon(Icons.phonelink_lock, color: Color(0xFFFF4D6D)),
-                    SizedBox(width: 8),
-                    Text('申请查看对方手机状态', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  '需对方在弹窗中点“同意”后才可查看电量、充电和网络状态，对方可随时撤回。',
-                  style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
-                ),
-                const SizedBox(height: 12),
-                if (partnerStatus != null)
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: Colors.green.shade50,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceAround,
-                      children: [
-                        _statusBadge(Icons.battery_charging_full, '${partnerStatus.batteryLevel}%',
-                            partnerStatus.isCharging ? '充电中' : '未充电'),
-                        _statusBadge(Icons.wifi, partnerStatus.networkType, '网络状态'),
-                        _statusBadge(Icons.screen_lock_portrait, partnerStatus.isScreenOn ? '活跃' : '熄屏', '使用中'),
-                      ],
-                    ),
-                  )
-                else
-                  const Text('当前未获得查看权限，点击下方按钮向对方发起申请。', style: TextStyle(fontSize: 13)),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: FilledButton.icon(
-                        onPressed: () {
-                          s.requestPartnerStatus();
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('已发送查看申请，等待对方确认...')),
-                          );
-                        },
-                        icon: const Icon(Icons.visibility_outlined),
-                        label: const Text('申请查看对方状态'),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.55),
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const VectorIcon('copy', size: 13, color: Colors.white, fallback: Icons.copy),
+                            const SizedBox(width: 6),
+                            Text(
+                              s.isLocalDemoMode
+                                  ? '本地体验 · ${s.roomCode}'
+                                  : '房间 ${s.roomCode} · ${s.isConnected ? (partner?.online == true ? "${partner!.name}在线" : "等待对方") : "连接中"}',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                    if (partner != null) ...[
-                      const SizedBox(width: 8),
-                      OutlinedButton(
-                        onPressed: () {
-                          s.revokePartnerStatus(partner.userId);
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('已撤回对方对我的查看权限')),
-                          );
-                        },
-                        child: const Text('撤回授权'),
-                      ),
-                    ],
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
-
-        // 5. 申请同步看对方屏幕
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Row(
-                  children: [
-                    Icon(Icons.screen_share_outlined, color: Color(0xFFFF4D6D)),
-                    SizedBox(width: 8),
-                    Text('申请同步看对方屏幕', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  '需对方点“同意共享”并确认系统录屏弹窗后才会传输画面，随时可一键停止。',
-                  style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
-                ),
-                const SizedBox(height: 12),
-                if (s.isSharingMyScreen) ...[
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: Colors.pink.shade50,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(Icons.cast_connected, color: Color(0xFFFF4D6D)),
-                        const SizedBox(width: 8),
-                        const Expanded(
-                          child: Text('正在向对方共享你的手机屏幕...', style: TextStyle(fontWeight: FontWeight.w500)),
-                        ),
-                        FilledButton.tonal(
-                          onPressed: s.stopScreenShare,
-                          child: const Text('停止共享'),
-                        ),
-                      ],
-                    ),
-                  ),
-                ] else if (s.screenShareSession?.active == true &&
-                    s.screenShareSession?.viewerId == s.userId) ...[
-                  if (s.latestScreenFrameBytes != null) ...[
+                    const Spacer(),
                     GestureDetector(
                       onTap: () {
                         Navigator.push(
                           context,
-                          MaterialPageRoute(builder: (_) => ScreenViewerScreen(service: s)),
+                          MaterialPageRoute(builder: (_) => PairingScreen(service: s)),
                         );
                       },
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(12),
-                        child: Container(
-                          color: Colors.black,
-                          height: 220,
-                          width: double.infinity,
+                      child: Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.55),
+                          shape: BoxShape.circle,
+                        ),
+                        child: const VectorIcon(
+                          'settings',
+                          size: 16,
+                          color: Colors.white,
+                          fallback: Icons.settings_outlined,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Positioned(
+                left: 20,
+                right: 20,
+                bottom: 20,
+                child: GestureDetector(
+                  onTap: _pickAnniversary,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('TOGETHER FOR', style: LuvText.editorialLightWhite),
+                      const SizedBox(height: 2),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Text('$days', style: LuvText.displayWhite),
+                          const SizedBox(width: 6),
+                          const Padding(
+                            padding: EdgeInsets.only(bottom: 5),
+                            child: Text('天 · 点击设置纪念日', style: LuvText.editorialLightWhite),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '${s.userName.isEmpty ? "我" : s.userName} & ${partner?.name ?? "亲爱的Ta"} · 心动值 ${s.nest.lovePoints}',
+                        style: LuvText.labelBoldWhite,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+
+        // 2. 桌面小组件传纸条 / 传照片
+        AtelierCard(
+          color: Colors.white,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Row(
+                children: [
+                  VectorIcon('mail', size: 20, color: Colors.black, fallback: Icons.mail_outline),
+                  SizedBox(width: 8),
+                  Text('桌面传纸条 · 照片', style: LuvText.sectionTitle),
+                ],
+              ),
+              const SizedBox(height: 4),
+              const Text('同步推送到对方手机桌面小组件', style: LuvText.editorialLight),
+              const SizedBox(height: 14),
+              if (widgetData != null) ...[
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: LuvColors.champagneBlush,
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${widgetData.senderName} 的最新留言',
+                        style: LuvText.labelBold,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(widgetData.note, style: LuvText.bodyRegular),
+                      if (widgetData.photoBase64 != null && widgetData.photoBase64!.isNotEmpty) ...[
+                        const SizedBox(height: 10),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(14),
                           child: Image.memory(
-                            s.latestScreenFrameBytes!,
-                            gaplessPlayback: true,
-                            fit: BoxFit.contain,
+                            base64Decode(widgetData.photoBase64!),
+                            height: 165,
+                            width: double.infinity,
+                            fit: BoxFit.cover,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
+              TextField(
+                controller: _noteCtrl,
+                maxLines: 2,
+                style: LuvText.bodyRegular,
+                decoration: InputDecoration(
+                  hintText: '写一句此刻想对 Ta 说的话...',
+                  hintStyle: LuvText.editorialLight,
+                  filled: true,
+                  fillColor: LuvColors.silkCream,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(18),
+                    borderSide: BorderSide.none,
+                  ),
+                ),
+              ),
+              if (_pendingPhotoBase64 != null) ...[
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    const VectorIcon('image', size: 15, color: Colors.black, fallback: Icons.image),
+                    const SizedBox(width: 6),
+                    const Text('已附加 1 张照片', style: LuvText.labelBold),
+                    const Spacer(),
+                    GestureDetector(
+                      onTap: () => setState(() => _pendingPhotoBase64 = null),
+                      child: const Text('移除', style: LuvText.editorialLight),
+                    ),
+                  ],
+                ),
+              ],
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  GestureDetector(
+                    onTap: _pickPhoto,
+                    child: Container(
+                      height: 46,
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      decoration: BoxDecoration(
+                        color: LuvColors.warmLinen,
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: const Row(
+                        children: [
+                          VectorIcon('camera', size: 17, color: Colors.black, fallback: Icons.photo_outlined),
+                          SizedBox(width: 6),
+                          Text('选照片', style: LuvText.labelBold),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: GestureDetector(
+                      onTap: _sendNoteAndPhoto,
+                      child: Container(
+                        height: 46,
+                        decoration: BoxDecoration(
+                          color: LuvColors.obsidian,
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: const Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            VectorIcon('send', size: 16, color: Colors.white, fallback: Icons.send),
+                            SizedBox(width: 6),
+                            Text('同步到对方桌面', style: LuvText.labelBoldWhite),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+
+        // 3. 远程“想你了”震动
+        AtelierCard(
+          color: LuvColors.obsidian,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Row(
+                children: [
+                  VectorIcon('sparkles', size: 20, color: Colors.white, fallback: Icons.vibration),
+                  SizedBox(width: 8),
+                  Text('想你了 · 心跳震动', style: LuvText.sectionTitleWhite),
+                ],
+              ),
+              const SizedBox(height: 4),
+              const Text('点击立即让对方手机按特定节奏震动', style: LuvText.editorialLightWhite),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _pokeMsgCtrl,
+                style: const TextStyle(color: Colors.white, fontSize: 13),
+                decoration: InputDecoration(
+                  hintText: '附带一句悄悄话（可选）...',
+                  hintStyle: const TextStyle(color: Colors.white, fontWeight: FontWeight.w300, fontSize: 13),
+                  filled: true,
+                  fillColor: LuvColors.charcoalCard,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(16),
+                    borderSide: BorderSide.none,
+                  ),
+                  isDense: true,
+                ),
+              ),
+              const SizedBox(height: 12),
+              GridView.count(
+                crossAxisCount: 2,
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                crossAxisSpacing: 10,
+                mainAxisSpacing: 10,
+                childAspectRatio: 2.9,
+                children: [
+                  _pokeTile('心跳震动', 'heartbeat', 'heart-pulse', Icons.favorite),
+                  _pokeTile('亲亲连震', 'kiss', 'sparkles', Icons.auto_awesome),
+                  _pokeTile('抱抱长震', 'hug', 'smile', Icons.mood),
+                  _pokeTile('紧急呼唤', 'sos', 'bell-ring', Icons.notifications_active),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+
+        // 4. 心动趋势图表（开源 fl_chart）
+        AtelierCard(
+          color: Colors.white,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const VectorIcon('trending-up', size: 20, color: Colors.black, fallback: Icons.show_chart),
+                  const SizedBox(width: 8),
+                  const Text('心动指数趋势', style: LuvText.sectionTitle),
+                  const Spacer(),
+                  Text('当前 ${s.nest.lovePoints}', style: LuvText.labelBold),
+                ],
+              ),
+              const SizedBox(height: 4),
+              const Text('每一次互动都在积累你们的专属回忆', style: LuvText.editorialLight),
+              const SizedBox(height: 16),
+              SizedBox(
+                height: 135,
+                child: LineChart(
+                  LineChartData(
+                    gridData: const FlGridData(show: false),
+                    titlesData: const FlTitlesData(show: false),
+                    borderData: FlBorderData(show: false),
+                    lineBarsData: [
+                      LineChartBarData(
+                        isCurved: true,
+                        color: LuvColors.velvetRose,
+                        barWidth: 3.5,
+                        dotData: const FlDotData(show: true),
+                        belowBarData: BarAreaData(
+                          show: true,
+                          color: LuvColors.roseSilk.withValues(alpha: 0.45),
+                        ),
+                        spots: List.generate(
+                          s.loveHistory.length,
+                          (i) => FlSpot(i.toDouble(), s.loveHistory[i].toDouble()),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+
+        // 5. 今日心情同步 + 情侣心愿清单
+        AtelierCard(
+          color: LuvColors.champagneBlush,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Row(
+                children: [
+                  VectorIcon('smile', size: 20, color: Colors.black, fallback: Icons.mood),
+                  SizedBox(width: 8),
+                  Text('今日心情同步', style: LuvText.sectionTitle),
+                ],
+              ),
+              const SizedBox(height: 10),
+              if (s.moods.isNotEmpty)
+                ...s.moods.values.map(
+                  (m) => Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Text(
+                      '${m.name}：${m.mood}${m.note?.isNotEmpty == true ? " · ${m.note}" : ""}',
+                      style: LuvText.bodyRegular,
+                    ),
+                  ),
+                ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: _moods.map((m) {
+                  final selected = _selectedMood == m;
+                  return GestureDetector(
+                    onTap: () => setState(() => _selectedMood = m),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: selected ? LuvColors.obsidian : Colors.white,
+                        borderRadius: BorderRadius.circular(18),
+                      ),
+                      child: Text(
+                        m,
+                        style: selected ? LuvText.labelBoldWhite : LuvText.labelBold,
+                      ),
+                    ),
+                  );
+                }).toList(),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _moodNoteCtrl,
+                      style: LuvText.bodyRegular,
+                      decoration: InputDecoration(
+                        hintText: '写一句此刻状态...',
+                        hintStyle: LuvText.editorialLight,
+                        filled: true,
+                        fillColor: Colors.white,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(16),
+                          borderSide: BorderSide.none,
+                        ),
+                        isDense: true,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  GestureDetector(
+                    onTap: () {
+                      s.updateMood(_selectedMood, note: _moodNoteCtrl.text.trim());
+                      _moodNoteCtrl.clear();
+                    },
+                    child: Container(
+                      height: 44,
+                      padding: const EdgeInsets.symmetric(horizontal: 18),
+                      decoration: BoxDecoration(
+                        color: LuvColors.obsidian,
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      alignment: Alignment.center,
+                      child: const Text('更新', style: LuvText.labelBoldWhite),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+
+        // 6. 情侣心愿清单
+        AtelierCard(
+          color: Colors.white,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Row(
+                children: [
+                  VectorIcon('check-square', size: 20, color: Colors.black, fallback: Icons.checklist),
+                  SizedBox(width: 8),
+                  Text('情侣心愿清单', style: LuvText.sectionTitle),
+                ],
+              ),
+              const SizedBox(height: 4),
+              const Text('每一起完成一个心愿，小窝 +10 心动值', style: LuvText.editorialLight),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _wishCtrl,
+                      style: LuvText.bodyRegular,
+                      decoration: InputDecoration(
+                        hintText: '添加一个共同想做的事...',
+                        hintStyle: LuvText.editorialLight,
+                        filled: true,
+                        fillColor: LuvColors.silkCream,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(16),
+                          borderSide: BorderSide.none,
+                        ),
+                        isDense: true,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  GestureDetector(
+                    onTap: () {
+                      s.addWish(_wishCtrl.text);
+                      _wishCtrl.clear();
+                    },
+                    child: Container(
+                      height: 44,
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      decoration: BoxDecoration(
+                        color: LuvColors.obsidian,
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      alignment: Alignment.center,
+                      child: const Text('添加', style: LuvText.labelBoldWhite),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              ...s.wishes.map(
+                (w) => Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: GestureDetector(
+                    onTap: () => s.toggleWish(w.id),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                      decoration: BoxDecoration(
+                        color: w.done ? LuvColors.softSage : LuvColors.silkCream,
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: Row(
+                        children: [
+                          VectorIcon(
+                            w.done ? 'check-circle-2' : 'circle',
+                            size: 18,
+                            color: Colors.black,
+                            fallback: w.done ? Icons.check_circle : Icons.radio_button_unchecked,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              w.title,
+                              style: TextStyle(
+                                color: Colors.black,
+                                fontSize: 14,
+                                fontWeight: w.done ? FontWeight.w300 : FontWeight.w600,
+                                decoration: w.done ? TextDecoration.lineThrough : null,
+                              ),
+                            ),
+                          ),
+                          GestureDetector(
+                            onTap: () => s.deleteWish(w.id),
+                            child: const VectorIcon('trash-2', size: 16, color: Colors.black, fallback: Icons.delete_outline),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+
+        // 7. 授权查看对方手机状态 & 同步看对方屏幕
+        AtelierCard(
+          color: Colors.white,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Row(
+                children: [
+                  VectorIcon('shield-check', size: 20, color: Colors.black, fallback: Icons.verified_user_outlined),
+                  SizedBox(width: 8),
+                  Text('隐私授权 · 状态与屏幕同步', style: LuvText.sectionTitle),
+                ],
+              ),
+              const SizedBox(height: 4),
+              const Text(
+                '需对方明确点击同意后才可查看，随时可一键撤回或停止',
+                style: LuvText.editorialLight,
+              ),
+              const SizedBox(height: 14),
+              if (partnerStatus != null) ...[
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: LuvColors.softSage,
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceAround,
+                    children: [
+                      _statusItem('battery-charging', '${partnerStatus.batteryLevel}%',
+                          partnerStatus.isCharging ? '充电中' : '未充电', Icons.battery_std),
+                      _statusItem('wifi', partnerStatus.networkType, '网络状态', Icons.wifi),
+                      _statusItem('smartphone', partnerStatus.isScreenOn ? '活跃' : '熄屏', '使用状态', Icons.smartphone),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
+              Row(
+                children: [
+                  Expanded(
+                    child: GestureDetector(
+                      onTap: () {
+                        s.requestPartnerStatus();
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            backgroundColor: LuvColors.obsidian,
+                            content: Text('已发送状态查看申请，等待对方同意...', style: LuvText.labelBoldWhite),
+                          ),
+                        );
+                      },
+                      child: Container(
+                        height: 46,
+                        decoration: BoxDecoration(
+                          color: LuvColors.obsidian,
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: const Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            VectorIcon('eye', size: 16, color: Colors.white, fallback: Icons.visibility),
+                            SizedBox(width: 6),
+                            Text('申请查看状态', style: LuvText.labelBoldWhite),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (partner != null) ...[
+                    const SizedBox(width: 10),
+                    GestureDetector(
+                      onTap: () {
+                        s.revokePartnerStatus(partner.userId);
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            backgroundColor: LuvColors.obsidian,
+                            content: Text('已撤回对方查看权限', style: LuvText.labelBoldWhite),
+                          ),
+                        );
+                      },
+                      child: Container(
+                        height: 46,
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        decoration: BoxDecoration(
+                          color: LuvColors.warmLinen,
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        alignment: Alignment.center,
+                        child: const Text('撤回', style: LuvText.labelBold),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              const SizedBox(height: 12),
+              if (s.isSharingMyScreen)
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: LuvColors.champagneBlush,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Row(
+                    children: [
+                      const VectorIcon('cast', size: 18, color: Colors.black, fallback: Icons.cast_connected),
+                      const SizedBox(width: 8),
+                      const Expanded(child: Text('正在向对方共享你的屏幕', style: LuvText.labelBold)),
+                      GestureDetector(
+                        onTap: s.stopScreenShare,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                          decoration: BoxDecoration(
+                            color: LuvColors.obsidian,
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: const Text('停止共享', style: LuvText.labelBoldWhite),
+                        ),
+                      ),
+                    ],
+                  ),
+                )
+              else if (s.screenShareSession?.active == true &&
+                  s.screenShareSession?.viewerId == s.userId) ...[
+                if (s.latestScreenFrameBytes != null) ...[
+                  GestureDetector(
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => ScreenViewerScreen(service: s)),
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(16),
+                      child: Container(
+                        height: 200,
+                        width: double.infinity,
+                        color: Colors.black,
+                        child: Image.memory(
+                          s.latestScreenFrameBytes!,
+                          gaplessPlayback: true,
+                          fit: BoxFit.contain,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                ],
+                Row(
+                  children: [
+                    Expanded(
+                      child: GestureDetector(
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (_) => ScreenViewerScreen(service: s)),
+                        ),
+                        child: Container(
+                          height: 46,
+                          decoration: BoxDecoration(
+                            color: LuvColors.velvetRose,
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          child: const Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              VectorIcon('maximize-2', size: 16, color: Colors.white, fallback: Icons.fullscreen),
+                              SizedBox(width: 6),
+                              Text('全屏观看对方屏幕', style: LuvText.labelBoldWhite),
+                            ],
                           ),
                         ),
                       ),
                     ),
-                    const SizedBox(height: 10),
-                  ] else
-                    const Padding(
-                      padding: EdgeInsets.only(bottom: 10),
-                      child: Text('对方已同意共享，正在等待第一帧画面...', style: TextStyle(fontSize: 13)),
-                    ),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: FilledButton.icon(
-                          onPressed: () {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(builder: (_) => ScreenViewerScreen(service: s)),
-                            );
-                          },
-                          icon: const Icon(Icons.fullscreen),
-                          label: const Text('全屏观看 (支持缩放)'),
+                    const SizedBox(width: 10),
+                    GestureDetector(
+                      onTap: s.stopScreenShare,
+                      child: Container(
+                        height: 46,
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        decoration: BoxDecoration(
+                          color: LuvColors.warmLinen,
+                          borderRadius: BorderRadius.circular(16),
                         ),
+                        alignment: Alignment.center,
+                        child: const Text('结束', style: LuvText.labelBold),
                       ),
-                      const SizedBox(width: 8),
-                      OutlinedButton(
-                        onPressed: s.stopScreenShare,
-                        child: const Text('结束'),
+                    ),
+                  ],
+                ),
+              ] else
+                GestureDetector(
+                  onTap: () {
+                    s.requestPartnerScreen();
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        backgroundColor: LuvColors.obsidian,
+                        content: Text('已发送同步看屏幕申请，等待对方确认...', style: LuvText.labelBoldWhite),
                       ),
-                    ],
-                  ),
-                ] else ...[
-                  SizedBox(
-                    width: double.infinity,
-                    child: FilledButton.icon(
-                      onPressed: () {
-                        s.requestPartnerScreen();
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('已发送看屏幕申请，等待对方同意...')),
-                        );
-                      },
-                      icon: const Icon(Icons.live_tv_outlined),
-                      label: const Text('申请同步看对方屏幕'),
+                    );
+                  },
+                  child: Container(
+                    height: 46,
+                    decoration: BoxDecoration(
+                      color: LuvColors.champagneBlush,
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: const Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        VectorIcon('monitor', size: 17, color: Colors.black, fallback: Icons.screen_share_outlined),
+                        SizedBox(width: 8),
+                        Text('申请同步看对方屏幕', style: LuvText.labelBold),
+                      ],
                     ),
                   ),
-                ],
-              ],
-            ),
+                ),
+            ],
           ),
         ),
       ],
     );
   }
 
-  Widget _pokeButton(String label, String pattern) {
-    return FilledButton.tonal(
-      onPressed: () {
+  Widget _pokeTile(String label, String pattern, String iconName, IconData fb) {
+    return GestureDetector(
+      onTap: () {
         NativeBridge.vibratePattern(pattern);
         widget.service.sendPoke(pattern, message: _pokeMsgCtrl.text.trim());
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('已发送「$label」给对方 💓')),
+          SnackBar(
+            backgroundColor: LuvColors.obsidian,
+            content: Text('已发送「$label」给对方', style: LuvText.labelBoldWhite),
+          ),
         );
       },
-      child: Text(label),
+      child: Container(
+        decoration: BoxDecoration(
+          color: LuvColors.charcoalCard,
+          borderRadius: BorderRadius.circular(16),
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        child: Row(
+          children: [
+            VectorIcon(iconName, size: 17, color: Colors.white, fallback: fb),
+            const SizedBox(width: 8),
+            Text(label, style: LuvText.labelBoldWhite),
+          ],
+        ),
+      ),
     );
   }
 
-  Widget _statusBadge(IconData icon, String value, String label) {
+  Widget _statusItem(String iconName, String value, String label, IconData fb) {
     return Column(
       children: [
-        Icon(icon, color: Colors.green.shade700),
+        VectorIcon(iconName, size: 20, color: Colors.black, fallback: fb),
         const SizedBox(height: 4),
-        Text(value, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-        Text(label, style: TextStyle(fontSize: 11, color: Colors.grey.shade700)),
+        Text(value, style: LuvText.labelBold),
+        Text(label, style: LuvText.editorialLight),
       ],
     );
   }

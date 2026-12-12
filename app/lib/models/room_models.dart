@@ -210,6 +210,24 @@ class NestData {
       );
 }
 
+class GomokuMove {
+  final int row;
+  final int col;
+  final int player;
+
+  const GomokuMove({
+    required this.row,
+    required this.col,
+    required this.player,
+  });
+
+  factory GomokuMove.fromJson(Map<String, dynamic> json) => GomokuMove(
+        row: (json['row'] as num).toInt(),
+        col: (json['col'] as num).toInt(),
+        player: (json['player'] as num?)?.toInt() ?? 1,
+      );
+}
+
 class GomokuData {
   final List<List<int>> board;
   final int currentTurn;
@@ -217,6 +235,7 @@ class GomokuData {
   final String? player2Id;
   final int winner;
   final Map<String, int>? lastMove;
+  final List<GomokuMove> moveHistory;
 
   const GomokuData({
     required this.board,
@@ -225,12 +244,14 @@ class GomokuData {
     this.player2Id,
     required this.winner,
     this.lastMove,
+    this.moveHistory = const [],
   });
 
   factory GomokuData.empty() => GomokuData(
         board: List.generate(15, (_) => List.filled(15, 0)),
         currentTurn: 1,
         winner: 0,
+        moveHistory: const [],
       );
 
   factory GomokuData.fromJson(Map<String, dynamic> json) {
@@ -243,6 +264,7 @@ class GomokuData {
                 .toList())
             .toList();
     final lm = json['lastMove'] as Map<String, dynamic>?;
+    final rawHist = json['moveHistory'] as List<dynamic>? ?? [];
     return GomokuData(
       board: board,
       currentTurn: (json['currentTurn'] as num?)?.toInt() ?? 1,
@@ -255,8 +277,35 @@ class GomokuData {
               'row': (lm['row'] as num).toInt(),
               'col': (lm['col'] as num).toInt(),
             },
+      moveHistory: rawHist
+          .map((e) => GomokuMove.fromJson(e as Map<String, dynamic>))
+          .toList(),
     );
   }
+}
+
+class WishItem {
+  final String id;
+  final String title;
+  final bool done;
+  final String createdBy;
+  final int createdAt;
+
+  const WishItem({
+    required this.id,
+    required this.title,
+    required this.done,
+    required this.createdBy,
+    required this.createdAt,
+  });
+
+  factory WishItem.fromJson(Map<String, dynamic> json) => WishItem(
+        id: json['id'] as String? ?? '',
+        title: json['title'] as String? ?? '',
+        done: json['done'] as bool? ?? false,
+        createdBy: json['createdBy'] as String? ?? '我们',
+        createdAt: (json['createdAt'] as num?)?.toInt() ?? 0,
+      );
 }
 
 class MediaSyncData {

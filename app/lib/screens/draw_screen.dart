@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../models/room_models.dart';
 import '../services/room_service.dart';
+import '../theme/luv_theme.dart';
+import '../widgets/vector_icon.dart';
 
 class DrawScreen extends StatefulWidget {
   final RoomService service;
@@ -12,17 +14,31 @@ class DrawScreen extends StatefulWidget {
 }
 
 class _DrawScreenState extends State<DrawScreen> {
-  Color _selectedColor = const Color(0xFFFF4D6D);
-  double _strokeWidth = 4.0;
+  Color _selectedColor = LuvColors.obsidian;
+  double _strokeWidth = 4.5;
   List<DrawPoint> _currentPoints = [];
+  int _promptIndex = 0;
+
+  static const _prompts = [
+    '画一只对方在你眼里的样子',
+    '画出今天最想一起吃的夜宵',
+    '给对方画一颗专属的爱心',
+    '一起接龙画一幅小猫简笔画',
+  ];
 
   static const _palette = [
-    Color(0xFFFF4D6D),
-    Color(0xFF2B2D42),
-    Color(0xFF4EA8DE),
-    Color(0xFF52B788),
-    Color(0xFFFFB703),
-    Color(0xFF9D4EDD),
+    LuvColors.obsidian,
+    LuvColors.velvetRose,
+    Color(0xFF3A5A40),
+    Color(0xFF2B4C7E),
+    Color(0xFFD4A373),
+    Color(0xFF6D597A),
+  ];
+
+  static const _widths = [
+    (2.5, '细'),
+    (4.5, '中'),
+    (8.5, '粗'),
   ];
 
   String _colorToHex(Color c) {
@@ -33,85 +49,131 @@ class _DrawScreenState extends State<DrawScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(18, 22, 18, 110),
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-          child: Row(
-            children: [
-              const Icon(Icons.brush, color: Color(0xFFFF4D6D)),
-              const SizedBox(width: 8),
-              const Text('双人同步涂鸦板', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-              const Spacer(),
-              IconButton(
-                tooltip: '撤销我的上一笔',
-                icon: const Icon(Icons.undo),
-                onPressed: widget.service.undoStroke,
+        // 顶部标题与操作
+        Row(
+          children: [
+            const VectorIcon('palette', size: 22, color: Colors.black, fallback: Icons.brush),
+            const SizedBox(width: 10),
+            const Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('双人同步画板', style: LuvText.sectionTitle),
+                  Text('每一笔都会实时落在对方的画布上', style: LuvText.editorialLight),
+                ],
               ),
-              IconButton(
-                tooltip: '清空画板',
-                icon: const Icon(Icons.delete_outline),
-                onPressed: widget.service.clearStrokes,
+            ),
+            GestureDetector(
+              onTap: widget.service.undoStroke,
+              child: const Padding(
+                padding: EdgeInsets.all(8),
+                child: VectorIcon('undo-2', size: 20, color: Colors.black, fallback: Icons.undo),
               ),
-            ],
+            ),
+            const SizedBox(width: 4),
+            GestureDetector(
+              onTap: widget.service.clearStrokes,
+              child: const Padding(
+                padding: EdgeInsets.all(8),
+                child: VectorIcon('trash-2', size: 20, color: Colors.black, fallback: Icons.delete_outline),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+
+        // 今日灵感提示条
+        GestureDetector(
+          onTap: () => setState(() => _promptIndex = (_promptIndex + 1) % _prompts.length),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            decoration: BoxDecoration(
+              color: LuvColors.champagneBlush,
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Row(
+              children: [
+                const VectorIcon('sparkles', size: 16, color: Colors.black, fallback: Icons.auto_awesome),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    '今日画题：${_prompts[_promptIndex]}',
+                    style: LuvText.labelBold,
+                  ),
+                ),
+                const Text('换一题', style: LuvText.editorialLight),
+              ],
+            ),
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
+        const SizedBox(height: 14),
+
+        // 颜色与笔触工具栏
+        AtelierCard(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           child: Row(
             children: [
-              ..._palette.map(
-                (c) => GestureDetector(
+              ..._palette.map((c) {
+                final selected = _selectedColor == c;
+                return GestureDetector(
                   onTap: () => setState(() => _selectedColor = c),
                   child: Container(
                     margin: const EdgeInsets.only(right: 10),
-                    width: 26,
-                    height: 26,
+                    width: selected ? 28 : 22,
+                    height: selected ? 28 : 22,
                     decoration: BoxDecoration(
                       color: c,
                       shape: BoxShape.circle,
-                      border: Border.all(
-                        color: _selectedColor == c ? Colors.black : Colors.transparent,
-                        width: 2.5,
-                      ),
+                      border: selected
+                          ? Border.all(color: LuvColors.champagneBlush, width: 3)
+                          : null,
                     ),
                   ),
-                ),
-              ),
+                );
+              }),
               const Spacer(),
-              DropdownButton<double>(
-                value: _strokeWidth,
-                underline: const SizedBox.shrink(),
-                items: const [
-                  DropdownMenuItem(value: 2.5, child: Text('细笔')),
-                  DropdownMenuItem(value: 4.0, child: Text('标准')),
-                  DropdownMenuItem(value: 8.0, child: Text('粗笔')),
-                ],
-                onChanged: (v) {
-                  if (v != null) setState(() => _strokeWidth = v);
-                },
-              ),
+              ..._widths.map((w) {
+                final selected = _strokeWidth == w.$1;
+                return GestureDetector(
+                  onTap: () => setState(() => _strokeWidth = w.$1),
+                  child: Container(
+                    margin: const EdgeInsets.only(left: 6),
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: selected ? LuvColors.obsidian : LuvColors.silkCream,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Text(
+                      w.$2,
+                      style: selected ? LuvText.labelBoldWhite : LuvText.labelBold,
+                    ),
+                  ),
+                );
+              }),
             ],
           ),
         ),
-        const SizedBox(height: 8),
-        Expanded(
-          child: Container(
-            margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: Colors.pink.shade100, width: 2),
-            ),
+        const SizedBox(height: 14),
+
+        // 画布主体
+        AtelierCard(
+          padding: EdgeInsets.zero,
+          color: Colors.white,
+          child: SizedBox(
+            height: 430,
+            width: double.infinity,
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(18),
+              borderRadius: BorderRadius.circular(28),
               child: LayoutBuilder(
                 builder: (context, constraints) {
                   return GestureDetector(
                     onPanStart: (details) {
                       final p = DrawPoint(
-                        details.localPosition.dx / constraints.maxWidth,
-                        details.localPosition.dy / constraints.maxHeight,
+                        (details.localPosition.dx / constraints.maxWidth).clamp(0.0, 1.0),
+                        (details.localPosition.dy / constraints.maxHeight).clamp(0.0, 1.0),
                       );
                       setState(() => _currentPoints = [p]);
                     },
@@ -173,7 +235,7 @@ class _BoardPainter extends CustomPainter {
     if (cleaned.length == 6) {
       return Color(int.parse('FF$cleaned', radix: 16));
     }
-    return const Color(0xFFFF4D6D);
+    return LuvColors.obsidian;
   }
 
   @override
