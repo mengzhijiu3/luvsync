@@ -6,6 +6,7 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:web_socket_channel/io.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import '../models/room_models.dart';
@@ -110,9 +111,7 @@ class RoomService extends ChangeNotifier {
 
   Future<String> createRoom(String server) async {
     final base = _normalizeHttpUrl(server);
-    final resp = await http
-        .post(Uri.parse('$base/api/rooms'))
-        .timeout(const Duration(seconds: 12));
+    final resp = await _postWithDnsFallback(Uri.parse('$base/api/rooms'));
     if (resp.statusCode != 200) {
       throw Exception('创建房间失败 (${resp.statusCode})');
     }
@@ -122,6 +121,106 @@ class RoomService extends ChangeNotifier {
       throw Exception('服务器未返回房间号');
     }
     return code;
+  }
+
+  /// 当国内运营商 DNS 把 workers.dev 解析到异常 IP 导致连接超时时，自动通过 DoH (阿里公共 DNS) 解析真实 IP 直连
+  Future<List<InternetAddress>> _resolveHostSafely(String host) async {
+    try {
+      final sysIps = await InternetAddress.lookup(host).timeout(const Duration(seconds: 4));
+      if (sysIps.isNotEmpty) {
+        final first = sysIps.first.address;
+        // 常见异常解析特征：IPv6 假地址或已知非 Cloudflare IP
+        if (!host.endsWith('.workers.dev') || first.startsWith('104.') || first.startsWith('172.64.') || first.startsWith('172.67.') || first.startsWith('162.159.')) {
+          return sysIps;
+        }
+      }
+    } catch (_) {}
+
+    // 尝试通过阿里公共 DoH 解析 A 记录
+    try {
+      final dohResp = await http
+          .get(Uri.parse('https://223.5.5.5/resolve?name=${Uri.encodeComponent(host)}&type=A'))
+          .timeout(const Duration(seconds: 5));
+      if (dohResp.statusCode == 200) {
+        final json = jsonDecode(dohResp.body) as Map<String, dynamic>;
+        final answers = (json['Answer'] as List<dynamic>? ?? []);
+        final list = <InternetAddress>[];
+        for (final a in answers) {
+          final map = a as Map<String, dynamic>;
+          if ((map['type'] as num?)?.toInt() == 1 && map['data'] is String) {
+            final parsed = InternetAddress.tryParse(map['data'] as String);
+            if (parsed != null) list.add(parsed);
+          }
+        }
+        if (list.isNotEmpty) return list;
+      }
+    } catch (_) {}
+
+    // 兜底 Cloudflare 泛播 IP（仅用于 *.workers.dev）
+    if (host.endsWith('.workers.dev')) {
+      return [
+        InternetAddress('104.21.33.102'),
+        InternetAddress('172.67.189.205'),
+      ];
+    }
+    return await InternetAddress.lookup(host).timeout(const Duration(seconds: 6));
+  }
+
+  Future<http.Response> _postWithDnsFallback(Uri uri) async {
+    try {
+      return await http.post(uri).timeout(const Duration(seconds: 7));
+    } catch (_) {
+      final addrs = await _resolveHostSafely(uri.host);
+      Exception? lastErr;
+      for (final addr in addrs) {
+        try {
+          final client = HttpClient();
+          client.connectionFactory = (Uri targetUri, String? proxyHost, int? proxyPort) {
+            return Socket.startConnect(addr, targetUri.port);
+          };
+          client.connectionTimeout = const Duration(seconds: 10);
+          try {
+            final req = await client.postUrl(uri).timeout(const Duration(seconds: 10));
+            final resp = await req.close().timeout(const Duration(seconds: 10));
+            final body = await resp.transform(utf8.decoder).join();
+            return http.Response(body, resp.statusCode);
+          } finally {
+            client.close(force: true);
+          }
+        } catch (e) {
+          lastErr = Exception(e.toString());
+        }
+      }
+      throw lastErr ?? Exception('连接服务器超时');
+    }
+  }
+
+  Future<WebSocketChannel> _connectWsWithFallback(Uri uri) async {
+    try {
+      final ch = WebSocketChannel.connect(uri);
+      await ch.ready.timeout(const Duration(seconds: 8));
+      return ch;
+    } catch (_) {
+      final addrs = await _resolveHostSafely(uri.host);
+      Exception? lastErr;
+      for (final addr in addrs) {
+        try {
+          final client = HttpClient();
+          client.connectionFactory = (Uri targetUri, String? proxyHost, int? proxyPort) {
+            return Socket.startConnect(addr, targetUri.port);
+          };
+          client.connectionTimeout = const Duration(seconds: 10);
+          final ws = await WebSocket.connect(
+            uri.toString(),
+            customClient: client,
+          ).timeout(const Duration(seconds: 10));
+          return IOWebSocketChannel(ws);
+        } catch (e) {
+          lastErr = Exception(e.toString());
+        }
+      }
+      throw lastErr ?? Exception('WebSocket 连接超时');
+    }
   }
 
   Future<void> connect() async {
@@ -143,9 +242,8 @@ class RoomService extends ChangeNotifier {
     );
 
     try {
-      final ch = WebSocketChannel.connect(uri);
+      final ch = await _connectWsWithFallback(uri);
       _channel = ch;
-      await ch.ready.timeout(const Duration(seconds: 12));
       isConnected = true;
       isConnecting = false;
       notifyListeners();
