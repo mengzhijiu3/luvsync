@@ -90,12 +90,18 @@ class ScreenShareService : Service() {
             manager.createNotificationChannel(channel)
         }
 
+        val pendingFlags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        } else {
+            PendingIntent.FLAG_UPDATE_CURRENT
+        }
+
         val openAppIntent = Intent(this, MainActivity::class.java)
         val pendingOpen = PendingIntent.getActivity(
             this,
             0,
             openAppIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            pendingFlags
         )
 
         val stopIntent = Intent(this, ScreenShareService::class.java).apply {
@@ -105,7 +111,7 @@ class ScreenShareService : Service() {
             this,
             1,
             stopIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            pendingFlags
         )
 
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -115,17 +121,16 @@ class ScreenShareService : Service() {
             Notification.Builder(this)
         }
 
+        @Suppress("DEPRECATION")
         val notification = builder
             .setContentTitle("LuvSync 正在共享屏幕")
             .setContentText("另一半正在同步观看你的屏幕，点击返回 App")
             .setSmallIcon(android.R.drawable.ic_menu_view)
             .setContentIntent(pendingOpen)
             .addAction(
-                Notification.Action.Builder(
-                    null,
-                    "停止共享",
-                    pendingStop
-                ).build()
+                android.R.drawable.ic_menu_close_clear_cancel,
+                "停止共享",
+                pendingStop
             )
             .setOngoing(true)
             .build()
