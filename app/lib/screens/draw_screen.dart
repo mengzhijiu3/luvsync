@@ -26,7 +26,8 @@ class _DrawScreenState extends State<DrawScreen> {
   ];
 
   String _colorToHex(Color c) {
-    final v = c.toARGB32() & 0xFFFFFF;
+    // ignore: deprecated_member_use
+    final v = c.value & 0xFFFFFF;
     return '#${v.toRadixString(16).padLeft(6, '0').toUpperCase()}';
   }
 
