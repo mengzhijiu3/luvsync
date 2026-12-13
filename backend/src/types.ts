@@ -80,6 +80,53 @@ export interface DiaryEntry {
   createdAt: number;
 }
 
+export interface SurpriseBox {
+  id: string;
+  kind: 'scratch' | 'capsule' | 'passcode';
+  senderId: string;
+  senderName: string;
+  title: string;
+  content: string;
+  unlockAt?: number;
+  question?: string;
+  passcode?: string;
+  opened: boolean;
+  createdAt: number;
+}
+
+export interface FurnitureEgg {
+  itemId: string;
+  authorId: string;
+  authorName: string;
+  message: string;
+  found: boolean;
+  createdAt: number;
+}
+
+export interface FocusSession {
+  active: boolean;
+  startedBy: string;
+  starterName: string;
+  activity: string;
+  durationMinutes: number;
+  startedAt: number;
+  endsAt: number;
+}
+
+export interface DailyQuestionState {
+  date: string;
+  question: string;
+  answers: Record<string, { name: string; answer: string; answeredAt: number }>;
+}
+
+export interface DecisionWheelState {
+  title: string;
+  options: string[];
+  lastResult?: string;
+  spunBy?: string;
+  spunAt?: number;
+}
+
 export interface WishItem {
   id: string;
   title: string;
@@ -125,6 +172,13 @@ export interface RoomState {
   loveHistory: number[];
   wishes: WishItem[];
   diary: DiaryEntry[];
+  surpriseBoxes: SurpriseBox[];
+  furnitureEggs: Record<string, FurnitureEgg>;
+  focusSession: FocusSession | null;
+  nestWeather: string;
+  nightLampOff: boolean;
+  dailyQuestion: DailyQuestionState;
+  decisionWheel: DecisionWheelState;
   pushTokens: Record<string, string>; // userId -> PushPlus token
   members: Record<string, { userId: string; name: string; device: string; online: boolean; lastSeen: number }>;
   widget: WidgetState | null;
@@ -160,6 +214,19 @@ export type ClientMessage =
   | { type: 'diary_add'; date: string; mood: string; title: string; content: string; photoBase64?: string }
   | { type: 'diary_delete'; id: string }
   | { type: 'touch_vibe'; intensity: number; durationMs: number }
+  | { type: 'surprise_create'; kind: 'scratch' | 'capsule' | 'passcode'; title: string; content: string; unlockAt?: number; question?: string; passcode?: string }
+  | { type: 'surprise_open'; id: string; passcode?: string }
+  | { type: 'surprise_delete'; id: string }
+  | { type: 'egg_hide'; itemId: string; message: string }
+  | { type: 'egg_find'; itemId: string }
+  | { type: 'touch_dot'; x: number; y: number; active: boolean }
+  | { type: 'focus_start'; activity: string; durationMinutes: number }
+  | { type: 'focus_stop'; completed?: boolean }
+  | { type: 'nest_env_set'; weather?: string; nightLampOff?: boolean }
+  | { type: 'daily_question_answer'; answer: string }
+  | { type: 'daily_question_next'; question?: string }
+  | { type: 'wheel_update'; title?: string; options: string[] }
+  | { type: 'wheel_spin'; result: string }
   | { type: 'media_sync'; title: string; url: string; action: 'play' | 'pause' | 'seek'; positionSec: number }
   | { type: 'status_request'; requestId: string }
   | { type: 'status_response'; requestId: string; requesterId: string; granted: boolean; durationMinutes?: number }

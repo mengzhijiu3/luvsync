@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
@@ -17,6 +18,31 @@ class NestScreen extends StatefulWidget {
 class _NestScreenState extends State<NestScreen> {
   String? _placingItemId;
   String _petBubble = '今天也在乖乖等你们一起回来呀';
+  Timer? _focusTickTimer;
+  final _focusActivityCtrl = TextEditingController(text: '一起学习 / 工作');
+  int _focusMinutes = 25;
+
+  @override
+  void initState() {
+    super.initState();
+    _focusTickTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      final fs = widget.service.focusSession;
+      if (fs != null && fs.active && mounted) {
+        if (DateTime.now().millisecondsSinceEpoch >= fs.endsAt) {
+          widget.service.stopFocusSession(completed: true);
+        } else {
+          setState(() {});
+        }
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _focusTickTimer?.cancel();
+    _focusActivityCtrl.dispose();
+    super.dispose();
+  }
 
   static const _petImages = {
     'dog': 'https://images.unsplash.com/photo-1543466835-00a7907e9de1?w=600&q=80',
@@ -107,9 +133,123 @@ class _NestScreenState extends State<NestScreen> {
     setState(() => _petBubble = bubble);
   }
 
+  void _openFurnitureEggDialog(String itemId, String itemName) {
+    final s = widget.service;
+    final egg = s.furnitureEggs[itemId];
+    if (egg != null && !egg.found && egg.authorId != s.userId) {
+      s.findFurnitureEgg(itemId);
+      showDialog(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: Colors.white,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+          title: Text('在「$itemName」里发现了彩蛋！', style: LuvText.sectionTitle),
+          content: Text(
+            '${egg.message}\n\n—— ${egg.authorName} 偷偷藏的 (+5 心动值)',
+            style: LuvText.bodyRegular,
+          ),
+          actions: [
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: LuvColors.obsidian),
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('收下彩蛋', style: LuvText.labelBoldWhite),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
+
+    final ctrl = TextEditingController();
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        title: Text('在「$itemName」里藏个小彩蛋', style: LuvText.sectionTitle),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (egg != null) ...[
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: LuvColors.champagneBlush,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  '当前彩蛋：${egg.message} (${egg.found ? "已被发现" : "待对方发现"})',
+                  style: LuvText.editorialLight,
+                ),
+              ),
+              const SizedBox(height: 10),
+            ],
+            TextField(
+              controller: ctrl,
+              maxLines: 2,
+              style: LuvText.bodyRegular,
+              decoration: InputDecoration(
+                hintText: '写一句只有点开这个家具才能看到的悄悄话...',
+                hintStyle: LuvText.editorialLight,
+                filled: true,
+                fillColor: LuvColors.silkCream,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: BorderSide.none,
+                ),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('取消', style: LuvText.labelBold),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: LuvColors.obsidian),
+            onPressed: () {
+              if (ctrl.text.trim().isNotEmpty) {
+                s.hideFurnitureEgg(itemId, ctrl.text);
+                Navigator.pop(ctx);
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    backgroundColor: LuvColors.obsidian,
+                    content: Text('已在「$itemName」里藏好彩蛋，等 Ta 来点开~', style: LuvText.labelBoldWhite),
+                  ),
+                );
+              }
+            },
+            child: const Text('藏好彩蛋', style: LuvText.labelBoldWhite),
+          ),
+        ],
+      ),
+    );
+  }
+
+  List<Color> _roomGradient(String weather, bool lampOff) {
+    if (lampOff) {
+      return const [Color(0xFF141622), Color(0xFF23273A)];
+    }
+    switch (weather) {
+      case 'rain':
+        return const [Color(0xFFDDE6EE), Color(0xFFC8D6E5)];
+      case 'snow':
+        return const [Color(0xFFF3F7FA), Color(0xFFE3ECF5)];
+      case 'starry':
+        return const [Color(0xFF1F2235), Color(0xFF3A3556)];
+      default:
+        return const [LuvColors.silkCream, LuvColors.champagneBlush];
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final nest = widget.service.nest;
+    final s = widget.service;
+    final nest = s.nest;
+    final isDarkRoom = s.nightLampOff || s.nestWeather == 'starry';
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(18, 22, 18, 110),
@@ -199,6 +339,7 @@ class _NestScreenState extends State<NestScreen> {
               SizedBox(
                 height: 84,
                 child: BarChart(
+                  duration: Duration.zero,
                   BarChartData(
                     maxY: 100,
                     gridData: const FlGridData(show: false),
@@ -315,21 +456,74 @@ class _NestScreenState extends State<NestScreen> {
         ),
         const SizedBox(height: 16),
 
-        // 2. 共同小窝布置画布
+        // 2. 共同小窝布置画布（含天气同步、晚安熄灯与家具彩蛋）
         AtelierCard(
           color: Colors.white,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Row(
+              Row(
                 children: [
-                  VectorIcon('home', size: 20, color: Colors.black, fallback: Icons.home_outlined),
-                  SizedBox(width: 8),
-                  Text('我们的小窝布置', style: LuvText.sectionTitle),
+                  const VectorIcon('home', size: 20, color: Colors.black, fallback: Icons.home_outlined),
+                  const SizedBox(width: 8),
+                  const Expanded(child: Text('我们的小窝布置', style: LuvText.sectionTitle)),
+                  GestureDetector(
+                    onTap: () => s.setNestEnv(nightLampOff: !s.nightLampOff),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: s.nightLampOff ? LuvColors.obsidian : LuvColors.champagneBlush,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          VectorIcon(
+                            s.nightLampOff ? 'moon' : 'sun',
+                            size: 14,
+                            color: s.nightLampOff ? Colors.white : Colors.black,
+                            fallback: s.nightLampOff ? Icons.bedtime : Icons.wb_sunny_outlined,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            s.nightLampOff ? '已熄灯' : '晚安熄灯',
+                            style: s.nightLampOff ? LuvText.labelBoldWhite : LuvText.labelBold,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                 ],
               ),
               const SizedBox(height: 4),
-              const Text('点下方已购家具的「摆放」，再点击房间任意位置即可移动', style: LuvText.editorialLight),
+              const Text('点击家具可藏/拆彩蛋；选下方「摆放」再点房间可移动', style: LuvText.editorialLight),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final w in [
+                    ('sunny', '晴天'),
+                    ('rain', '小雨'),
+                    ('snow', '初雪'),
+                    ('starry', '星空'),
+                  ])
+                    GestureDetector(
+                      onTap: () => s.setNestEnv(weather: w.$1),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                        decoration: BoxDecoration(
+                          color: s.nestWeather == w.$1 ? LuvColors.obsidian : LuvColors.silkCream,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Text(
+                          w.$2,
+                          style: s.nestWeather == w.$1 ? LuvText.labelBoldWhite : LuvText.labelBold,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
               const SizedBox(height: 12),
               LayoutBuilder(
                 builder: (context, constraints) {
@@ -339,17 +533,17 @@ class _NestScreenState extends State<NestScreen> {
                       if (_placingItemId == null) return;
                       final x = (details.localPosition.dx / constraints.maxWidth).clamp(0.08, 0.92);
                       final y = (details.localPosition.dy / roomHeight).clamp(0.2, 0.88);
-                      widget.service.nestAction('place_furniture', itemId: _placingItemId, x: x, y: y);
+                      s.nestAction('place_furniture', itemId: _placingItemId, x: x, y: y);
                       setState(() => _placingItemId = null);
                     },
                     child: Container(
                       height: roomHeight,
                       width: double.infinity,
                       decoration: BoxDecoration(
-                        gradient: const LinearGradient(
+                        gradient: LinearGradient(
                           begin: Alignment.topCenter,
                           end: Alignment.bottomCenter,
-                          colors: [LuvColors.silkCream, LuvColors.champagneBlush],
+                          colors: _roomGradient(s.nestWeather, s.nightLampOff),
                         ),
                         borderRadius: BorderRadius.circular(22),
                         border: _placingItemId != null
@@ -358,6 +552,26 @@ class _NestScreenState extends State<NestScreen> {
                       ),
                       child: Stack(
                         children: [
+                          Positioned(
+                            top: 10,
+                            right: 12,
+                            child: Text(
+                              s.nightLampOff
+                                  ? '晚安模式 · 熄灯'
+                                  : (s.nestWeather == 'rain'
+                                      ? '小雨淅沥'
+                                      : s.nestWeather == 'snow'
+                                          ? '初雪飘落'
+                                          : s.nestWeather == 'starry'
+                                              ? '漫天星辰'
+                                              : '暖阳晴天'),
+                              style: TextStyle(
+                                color: isDarkRoom ? Colors.white : Colors.black,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ),
                           if (_placingItemId != null)
                             Align(
                               alignment: Alignment.topCenter,
@@ -375,27 +589,56 @@ class _NestScreenState extends State<NestScreen> {
                             ),
                           ...nest.placedItems.map((item) {
                             final meta = _catalog[item.itemId];
+                            final egg = s.furnitureEggs[item.itemId];
+                            final hasUndiscoveredEgg =
+                                egg != null && !egg.found && egg.authorId != s.userId;
                             return Positioned(
-                              left: item.x * constraints.maxWidth - 22,
-                              top: item.y * roomHeight - 22,
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  VectorIcon(
-                                    meta?['icon'] as String? ?? 'sprout',
-                                    size: 28,
-                                    color: Colors.black,
-                                    fallback: meta?['fb'] as IconData? ?? Icons.chair_outlined,
-                                  ),
-                                  Text(
-                                    (meta?['name'] as String? ?? '').replaceAll('双人', ''),
-                                    style: const TextStyle(
-                                      color: Colors.black,
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.w600,
+                              left: item.x * constraints.maxWidth - 26,
+                              top: item.y * roomHeight - 24,
+                              child: GestureDetector(
+                                onTap: _placingItemId != null
+                                    ? null
+                                    : () => _openFurnitureEggDialog(
+                                          item.itemId,
+                                          meta?['name'] as String? ?? '家具',
+                                        ),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Stack(
+                                      clipBehavior: Clip.none,
+                                      children: [
+                                        VectorIcon(
+                                          meta?['icon'] as String? ?? 'sprout',
+                                          size: 28,
+                                          color: isDarkRoom ? Colors.white : Colors.black,
+                                          fallback: meta?['fb'] as IconData? ?? Icons.chair_outlined,
+                                        ),
+                                        if (hasUndiscoveredEgg)
+                                          Positioned(
+                                            right: -4,
+                                            top: -4,
+                                            child: Container(
+                                              width: 10,
+                                              height: 10,
+                                              decoration: const BoxDecoration(
+                                                color: LuvColors.velvetRose,
+                                                shape: BoxShape.circle,
+                                              ),
+                                            ),
+                                          ),
+                                      ],
                                     ),
-                                  ),
-                                ],
+                                    Text(
+                                      (meta?['name'] as String? ?? '').replaceAll('双人', ''),
+                                      style: TextStyle(
+                                        color: isDarkRoom ? Colors.white : Colors.black,
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             );
                           }),
@@ -416,6 +659,119 @@ class _NestScreenState extends State<NestScreen> {
                 },
               ),
             ],
+          ),
+        ),
+        const SizedBox(height: 16),
+
+        // 2.5 同桌自习室 · 一起专注
+        AtelierCard(
+          color: LuvColors.champagneBlush,
+          child: Builder(
+            builder: (context) {
+              final fs = s.focusSession;
+              final active = fs != null && fs.active;
+              final remainMs = active
+                  ? (fs.endsAt - DateTime.now().millisecondsSinceEpoch).clamp(0, 86400000)
+                  : 0;
+              final remainMin = (remainMs ~/ 60000).toString().padLeft(2, '0');
+              final remainSec = ((remainMs % 60000) ~/ 1000).toString().padLeft(2, '0');
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Row(
+                    children: [
+                      VectorIcon('timer', size: 20, color: Colors.black, fallback: Icons.timer_outlined),
+                      SizedBox(width: 8),
+                      Text('同桌自习室 · 一起专注', style: LuvText.sectionTitle),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  const Text('同步开启番茄钟陪伴学习/工作，完成一起领 +8 心动值', style: LuvText.editorialLight),
+                  const SizedBox(height: 12),
+                  if (active) ...[
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: LuvColors.obsidian,
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Column(
+                        children: [
+                          Text(
+                            '${fs.starterName} 发起了「${fs.activity}」',
+                            style: LuvText.editorialLightWhite,
+                          ),
+                          const SizedBox(height: 6),
+                          Text('$remainMin:$remainSec', style: LuvText.displayWhite),
+                          const SizedBox(height: 12),
+                          GestureDetector(
+                            onTap: () => s.stopFocusSession(completed: false),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                              child: const Text('提前结束', style: LuvText.labelBold),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ] else ...[
+                    TextField(
+                      controller: _focusActivityCtrl,
+                      style: LuvText.bodyRegular,
+                      decoration: InputDecoration(
+                        hintText: '写下一起专注的事（如：背单词、赶报告）...',
+                        hintStyle: LuvText.editorialLight,
+                        filled: true,
+                        fillColor: Colors.white,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide: BorderSide.none,
+                        ),
+                        isDense: true,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        for (final m in [25, 45, 60])
+                          GestureDetector(
+                            onTap: () => setState(() => _focusMinutes = m),
+                            child: Container(
+                              margin: const EdgeInsets.only(right: 8),
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                              decoration: BoxDecoration(
+                                color: _focusMinutes == m ? LuvColors.obsidian : Colors.white,
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Text(
+                                '${m}m',
+                                style: _focusMinutes == m ? LuvText.labelBoldWhite : LuvText.labelBold,
+                              ),
+                            ),
+                          ),
+                        const Spacer(),
+                        GestureDetector(
+                          onTap: () => s.startFocusSession(_focusActivityCtrl.text, _focusMinutes),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
+                            decoration: BoxDecoration(
+                              color: LuvColors.obsidian,
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            child: const Text('开始专注', style: LuvText.labelBoldWhite),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ],
+              );
+            },
           ),
         ),
         const SizedBox(height: 16),

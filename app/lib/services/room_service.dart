@@ -74,6 +74,70 @@ class RoomService extends ChangeNotifier {
   String myPushToken = '';
   int _lastHandledPokeTimestamp = 0;
 
+  // 新增互动功能状态 (1,2,3,4,5,6,7,9,10)
+  List<SurpriseBox> surpriseBoxes = [];
+  Map<String, FurnitureEgg> furnitureEggs = {};
+  FocusSession? focusSession;
+  String nestWeather = 'sunny';
+  bool nightLampOff = false;
+  DailyQuestionState dailyQuestion = DailyQuestionState.empty();
+  DecisionWheelState decisionWheel = DecisionWheelState.empty();
+  double partnerDotX = 0.5;
+  double partnerDotY = 0.5;
+  bool partnerDotActive = false;
+
+  // 防闪屏：图片解码缓存 & 状态去重
+  Uint8List? _cachedAnniversaryPhotoBytes;
+  String? _cachedAnniversaryPhotoSrc;
+  Uint8List? _cachedWidgetPhotoBytes;
+  String? _cachedWidgetPhotoSrc;
+  final Map<String, Uint8List> _cachedDiaryPhotos = {};
+  String _lastReportedStatusKey = '';
+  int _lastReportedStatusAt = 0;
+
+  bool get isPaired => serverUrl.isNotEmpty && roomCode.isNotEmpty;
+
+  Uint8List? get anniversaryPhotoBytes {
+    final src = anniversaryPhotoBase64;
+    if (src == null || src.isEmpty) return null;
+    if (_cachedAnniversaryPhotoSrc != src) {
+      try {
+        _cachedAnniversaryPhotoBytes = base64Decode(src);
+        _cachedAnniversaryPhotoSrc = src;
+      } catch (_) {
+        return null;
+      }
+    }
+    return _cachedAnniversaryPhotoBytes;
+  }
+
+  Uint8List? get widgetPhotoBytes {
+    final src = widgetNote?.photoBase64;
+    if (src == null || src.isEmpty) return null;
+    if (_cachedWidgetPhotoSrc != src) {
+      try {
+        _cachedWidgetPhotoBytes = base64Decode(src);
+        _cachedWidgetPhotoSrc = src;
+      } catch (_) {
+        return null;
+      }
+    }
+    return _cachedWidgetPhotoBytes;
+  }
+
+  Uint8List? diaryPhotoBytes(String id, String? base64Str) {
+    if (base64Str == null || base64Str.isEmpty) return null;
+    final cached = _cachedDiaryPhotos[id];
+    if (cached != null) return cached;
+    try {
+      final decoded = base64Decode(base64Str);
+      _cachedDiaryPhotos[id] = decoded;
+      return decoded;
+    } catch (_) {
+      return null;
+    }
+  }
+
   WebSocketChannel? _channel;
   StreamSubscription? _sub;
   Timer? _heartbeatTimer;
@@ -254,12 +318,15 @@ class RoomService extends ChangeNotifier {
   }
 
   void _handleDisconnect(String reason) {
+    final wasConnected = isConnected || isConnecting;
     isConnected = false;
     isConnecting = false;
-    lastError = reason;
+    // 后台自动重连期间不弹窗报错，避免周期性闪屏与 SnackBar 干扰
     _heartbeatTimer?.cancel();
     _statusReportTimer?.cancel();
-    notifyListeners();
+    if (wasConnected) {
+      notifyListeners();
+    }
 
     if (!_manualDisconnect) {
       _reconnectTimer?.cancel();
@@ -359,6 +426,61 @@ class RoomService extends ChangeNotifier {
         case 'push_token_saved':
           myPushToken = msg['token'] as String? ?? myPushToken;
           break;
+        case 'surprise_updated':
+          surpriseBoxes = (msg['surpriseBoxes'] as List<dynamic>? ?? [])
+              .map((e) => SurpriseBox.fromJson(e as Map<String, dynamic>))
+              .toList();
+          if (msg['lovePoints'] != null) {
+            _syncLovePointsFromServer((msg['lovePoints'] as num).toInt());
+          }
+          break;
+        case 'eggs_updated':
+          final rawEggs = msg['furnitureEggs'] as Map<String, dynamic>? ?? {};
+          furnitureEggs = rawEggs.map(
+            (k, v) => MapEntry(k, FurnitureEgg.fromJson(v as Map<String, dynamic>)),
+          );
+          if (msg['lovePoints'] != null) {
+            _syncLovePointsFromServer((msg['lovePoints'] as num).toInt());
+          }
+          break;
+        case 'touch_dot_received':
+          final uid = msg['userId'] as String? ?? '';
+          if (uid != userId) {
+            partnerDotX = (msg['x'] as num?)?.toDouble() ?? 0.5;
+            partnerDotY = (msg['y'] as num?)?.toDouble() ?? 0.5;
+            partnerDotActive = msg['active'] as bool? ?? false;
+          }
+          break;
+        case 'focus_updated':
+          if (msg['focusSession'] != null) {
+            focusSession = FocusSession.fromJson(
+                msg['focusSession'] as Map<String, dynamic>);
+          } else {
+            focusSession = null;
+          }
+          if (msg['lovePoints'] != null) {
+            _syncLovePointsFromServer((msg['lovePoints'] as num).toInt());
+          }
+          break;
+        case 'nest_env_updated':
+          nestWeather = msg['nestWeather'] as String? ?? nestWeather;
+          nightLampOff = msg['nightLampOff'] as bool? ?? nightLampOff;
+          break;
+        case 'daily_question_updated':
+          if (msg['dailyQuestion'] != null) {
+            dailyQuestion = DailyQuestionState.fromJson(
+                msg['dailyQuestion'] as Map<String, dynamic>);
+          }
+          if (msg['lovePoints'] != null) {
+            _syncLovePointsFromServer((msg['lovePoints'] as num).toInt());
+          }
+          break;
+        case 'wheel_updated':
+          if (msg['decisionWheel'] != null) {
+            decisionWheel = DecisionWheelState.fromJson(
+                msg['decisionWheel'] as Map<String, dynamic>);
+          }
+          break;
         case 'draw_stroke':
           final stroke =
               DrawStroke.fromJson(msg['stroke'] as Map<String, dynamic>);
@@ -441,6 +563,14 @@ class RoomService extends ChangeNotifier {
         case 'partner_status_updated':
           final parsed =
               PhoneStatusData.fromJson(msg['status'] as Map<String, dynamic>);
+          final prev = phoneStatuses[parsed.userId];
+          if (prev != null &&
+              prev.batteryLevel == parsed.batteryLevel &&
+              prev.isCharging == parsed.isCharging &&
+              prev.networkType == parsed.networkType &&
+              prev.isScreenOn == parsed.isScreenOn) {
+            return; // 状态无变化时不触发 UI 重绘，彻底避免周期性闪屏
+          }
           phoneStatuses = {...phoneStatuses, parsed.userId: parsed};
           break;
         case 'status_revoked':
@@ -555,6 +685,33 @@ class RoomService extends ChangeNotifier {
           .map((e) => DiaryEntry.fromJson(e as Map<String, dynamic>))
           .toList();
     }
+    if (state['surpriseBoxes'] is List) {
+      surpriseBoxes = (state['surpriseBoxes'] as List<dynamic>)
+          .map((e) => SurpriseBox.fromJson(e as Map<String, dynamic>))
+          .toList();
+    }
+    if (state['furnitureEggs'] is Map) {
+      final rawEggs = state['furnitureEggs'] as Map<String, dynamic>;
+      furnitureEggs = rawEggs.map(
+        (k, v) => MapEntry(k, FurnitureEgg.fromJson(v as Map<String, dynamic>)),
+      );
+    }
+    if (state['focusSession'] != null) {
+      focusSession = FocusSession.fromJson(
+          state['focusSession'] as Map<String, dynamic>);
+    } else {
+      focusSession = null;
+    }
+    nestWeather = state['nestWeather'] as String? ?? 'sunny';
+    nightLampOff = state['nightLampOff'] as bool? ?? false;
+    if (state['dailyQuestion'] != null) {
+      dailyQuestion = DailyQuestionState.fromJson(
+          state['dailyQuestion'] as Map<String, dynamic>);
+    }
+    if (state['decisionWheel'] != null) {
+      decisionWheel = DecisionWheelState.fromJson(
+          state['decisionWheel'] as Map<String, dynamic>);
+    }
     if (state['myPushToken'] is String &&
         (state['myPushToken'] as String).isNotEmpty) {
       myPushToken = state['myPushToken'] as String;
@@ -650,11 +807,19 @@ class RoomService extends ChangeNotifier {
       } else if (conn.contains(ConnectivityResult.ethernet)) {
         netName = '有线网络';
       }
+      final charging =
+          state == BatteryState.charging || state == BatteryState.full;
+      final key = '$level|$charging|$netName|$screenOn';
+      final now = DateTime.now().millisecondsSinceEpoch;
+      if (key == _lastReportedStatusKey && (now - _lastReportedStatusAt) < 60000) {
+        return;
+      }
+      _lastReportedStatusKey = key;
+      _lastReportedStatusAt = now;
       send({
         'type': 'status_report',
         'batteryLevel': level,
-        'isCharging':
-            state == BatteryState.charging || state == BatteryState.full,
+        'isCharging': charging,
         'networkType': netName,
         'isScreenOn': screenOn,
         'stepsToday': 0,
@@ -773,6 +938,259 @@ class RoomService extends ChangeNotifier {
       'intensity': intensity,
       'durationMs': durationMs,
     });
+  }
+
+  // 1, 3, 4: 惊喜盲盒（刮刮卡 / 时光胶囊 / 暗号锁盒子）
+  void createSurpriseBox({
+    required String kind,
+    required String title,
+    required String content,
+    int? unlockAt,
+    String? question,
+    String? passcode,
+  }) {
+    final c = content.trim();
+    if (c.isEmpty) return;
+    final t = title.trim().isEmpty ? '一份小惊喜' : title.trim();
+    final box = SurpriseBox(
+      id: 'box_${DateTime.now().millisecondsSinceEpoch}',
+      kind: kind,
+      senderId: userId,
+      senderName: userName.isEmpty ? '宝宝' : userName,
+      title: t,
+      content: c,
+      unlockAt: unlockAt,
+      question: question?.trim(),
+      passcode: passcode?.trim(),
+      opened: false,
+      createdAt: DateTime.now().millisecondsSinceEpoch,
+    );
+    surpriseBoxes = [box, ...surpriseBoxes];
+    _bumpLovePoints(3);
+    notifyListeners();
+    send({
+      'type': 'surprise_create',
+      'kind': kind,
+      'title': t,
+      'content': c,
+      if (unlockAt != null) 'unlockAt': unlockAt,
+      if (question != null && question.trim().isNotEmpty) 'question': question.trim(),
+      if (passcode != null && passcode.trim().isNotEmpty) 'passcode': passcode.trim(),
+    });
+  }
+
+  bool openSurpriseBox(String id, {String? passcode}) {
+    final idx = surpriseBoxes.indexWhere((b) => b.id == id);
+    if (idx < 0) return false;
+    final box = surpriseBoxes[idx];
+    if (box.kind == 'capsule' &&
+        box.unlockAt != null &&
+        DateTime.now().millisecondsSinceEpoch < box.unlockAt!) {
+      lastError = '时光胶囊还没到解锁时间哦';
+      notifyListeners();
+      return false;
+    }
+    if (box.kind == 'passcode' &&
+        box.passcode != null &&
+        box.passcode!.isNotEmpty) {
+      if ((passcode ?? '').trim().toLowerCase() !=
+          box.passcode!.trim().toLowerCase()) {
+        lastError = '暗号不对哦，再想想看~';
+        notifyListeners();
+        return false;
+      }
+    }
+    final updated = [...surpriseBoxes];
+    updated[idx] = SurpriseBox(
+      id: box.id,
+      kind: box.kind,
+      senderId: box.senderId,
+      senderName: box.senderName,
+      title: box.title,
+      content: box.content,
+      unlockAt: box.unlockAt,
+      question: box.question,
+      passcode: box.passcode,
+      opened: true,
+      createdAt: box.createdAt,
+    );
+    surpriseBoxes = updated;
+    _bumpLovePoints(3);
+    notifyListeners();
+    send({
+      'type': 'surprise_open',
+      'id': id,
+      if (passcode != null) 'passcode': passcode,
+    });
+    return true;
+  }
+
+  void deleteSurpriseBox(String id) {
+    surpriseBoxes = surpriseBoxes.where((b) => b.id != id).toList();
+    notifyListeners();
+    send({'type': 'surprise_delete', 'id': id});
+  }
+
+  // 2: 小窝偷埋彩蛋
+  void hideFurnitureEgg(String itemId, String message) {
+    final msg = message.trim();
+    if (msg.isEmpty) return;
+    furnitureEggs = {
+      ...furnitureEggs,
+      itemId: FurnitureEgg(
+        itemId: itemId,
+        authorId: userId,
+        authorName: userName.isEmpty ? '宝宝' : userName,
+        message: msg,
+        found: false,
+        createdAt: DateTime.now().millisecondsSinceEpoch,
+      ),
+    };
+    notifyListeners();
+    send({'type': 'egg_hide', 'itemId': itemId, 'message': msg});
+  }
+
+  void findFurnitureEgg(String itemId) {
+    final egg = furnitureEggs[itemId];
+    if (egg == null) return;
+    if (!egg.found) {
+      furnitureEggs = {
+        ...furnitureEggs,
+        itemId: FurnitureEgg(
+          itemId: egg.itemId,
+          authorId: egg.authorId,
+          authorName: egg.authorName,
+          message: egg.message,
+          found: true,
+          createdAt: egg.createdAt,
+        ),
+      };
+      _bumpLovePoints(5);
+      notifyListeners();
+    }
+    send({'type': 'egg_find', 'itemId': itemId});
+  }
+
+  // 5: 指尖同屏光点 · 隔空牵手
+  void sendTouchDot(double x, double y, bool active) {
+    send({
+      'type': 'touch_dot',
+      'x': x.clamp(0.0, 1.0),
+      'y': y.clamp(0.0, 1.0),
+      'active': active,
+    });
+  }
+
+  // 6: 同桌自习室 / 一起专注
+  void startFocusSession(String activity, int durationMinutes) {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    focusSession = FocusSession(
+      active: true,
+      startedBy: userId,
+      starterName: userName.isEmpty ? '宝宝' : userName,
+      activity: activity.trim().isEmpty ? '一起专注' : activity.trim(),
+      durationMinutes: durationMinutes,
+      startedAt: now,
+      endsAt: now + durationMinutes * 60000,
+    );
+    notifyListeners();
+    send({
+      'type': 'focus_start',
+      'activity': focusSession!.activity,
+      'durationMinutes': durationMinutes,
+    });
+  }
+
+  void stopFocusSession({bool completed = false}) {
+    if (focusSession?.active == true && completed) {
+      _bumpLovePoints(8);
+    }
+    focusSession = null;
+    notifyListeners();
+    send({'type': 'focus_stop', 'completed': completed});
+  }
+
+  // 7: 小窝天气同步 & 晚安熄灯
+  void setNestEnv({String? weather, bool? nightLampOff}) {
+    if (weather != null) nestWeather = weather;
+    if (nightLampOff != null) this.nightLampOff = nightLampOff;
+    notifyListeners();
+    send({
+      'type': 'nest_env_set',
+      if (weather != null) 'weather': weather,
+      if (nightLampOff != null) 'nightLampOff': nightLampOff,
+    });
+  }
+
+  // 9: 每日一问 · 同步揭晓
+  void answerDailyQuestion(String answer) {
+    final ans = answer.trim();
+    if (ans.isEmpty) return;
+    final nextMap = Map<String, DailyQuestionAnswer>.from(dailyQuestion.answers);
+    nextMap[userId] = DailyQuestionAnswer(
+      name: userName.isEmpty ? '宝宝' : userName,
+      answer: ans,
+      answeredAt: DateTime.now().millisecondsSinceEpoch,
+    );
+    dailyQuestion = DailyQuestionState(
+      date: dailyQuestion.date,
+      question: dailyQuestion.question,
+      answers: nextMap,
+    );
+    _bumpLovePoints(4);
+    notifyListeners();
+    send({'type': 'daily_question_answer', 'answer': ans});
+  }
+
+  void nextDailyQuestion({String? customQuestion}) {
+    const pool = [
+      '如果今天能瞬间出现在对方城市 2 小时，最想一起干嘛？',
+      '最近一件让你觉得我超可爱的小事是什么？',
+      '下一次见面，你最想先给对方一个什么样的拥抱？',
+      '今天心情如果是一种天气，你觉得是什么？为什么？',
+      '我们之间让你印象最深的一次聊天是在什么时候？',
+      '如果一起去一个没去过的地方旅行，你最想带我去哪里？',
+      '今天有没有哪一瞬间突然很想我？',
+    ];
+    final idx = pool.indexOf(dailyQuestion.question);
+    final nextQ = (customQuestion != null && customQuestion.trim().isNotEmpty)
+        ? customQuestion.trim()
+        : pool[(idx + 1) % pool.length];
+    dailyQuestion = DailyQuestionState(
+      date: DateTime.now().toIso8601String().substring(0, 10),
+      question: nextQ,
+      answers: const {},
+    );
+    notifyListeners();
+    send({
+      'type': 'daily_question_next',
+      if (customQuestion != null && customQuestion.trim().isNotEmpty)
+        'question': customQuestion.trim(),
+    });
+  }
+
+  // 10: 今天吃什么 / 小事决定转盘
+  void updateDecisionWheel(String title, List<String> options) {
+    final clean = options.map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
+    if (clean.length < 2) return;
+    decisionWheel = DecisionWheelState(
+      title: title.trim().isEmpty ? '今天吃什么？' : title.trim(),
+      options: clean,
+    );
+    notifyListeners();
+    send({'type': 'wheel_update', 'title': decisionWheel.title, 'options': clean});
+  }
+
+  void spinDecisionWheel(String result) {
+    decisionWheel = DecisionWheelState(
+      title: decisionWheel.title,
+      options: decisionWheel.options,
+      lastResult: result,
+      spunBy: userName.isEmpty ? '宝宝' : userName,
+      spunAt: DateTime.now().millisecondsSinceEpoch,
+    );
+    notifyListeners();
+    send({'type': 'wheel_spin', 'result': result});
   }
 
   void sendStroke(DrawStroke stroke) {

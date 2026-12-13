@@ -460,3 +460,185 @@ class DiaryEntry {
         createdAt: (json['createdAt'] as num?)?.toInt() ?? 0,
       );
 }
+
+class SurpriseBox {
+  final String id;
+  final String kind; // 'scratch' | 'capsule' | 'passcode'
+  final String senderId;
+  final String senderName;
+  final String title;
+  final String content;
+  final int? unlockAt;
+  final String? question;
+  final String? passcode;
+  final bool opened;
+  final int createdAt;
+
+  const SurpriseBox({
+    required this.id,
+    required this.kind,
+    required this.senderId,
+    required this.senderName,
+    required this.title,
+    required this.content,
+    this.unlockAt,
+    this.question,
+    this.passcode,
+    required this.opened,
+    required this.createdAt,
+  });
+
+  factory SurpriseBox.fromJson(Map<String, dynamic> json) => SurpriseBox(
+        id: json['id'] as String? ?? '',
+        kind: json['kind'] as String? ?? 'scratch',
+        senderId: json['senderId'] as String? ?? '',
+        senderName: json['senderName'] as String? ?? 'Ta',
+        title: json['title'] as String? ?? '',
+        content: json['content'] as String? ?? '',
+        unlockAt: (json['unlockAt'] as num?)?.toInt(),
+        question: json['question'] as String?,
+        passcode: json['passcode'] as String?,
+        opened: json['opened'] as bool? ?? false,
+        createdAt: (json['createdAt'] as num?)?.toInt() ?? 0,
+      );
+}
+
+class FurnitureEgg {
+  final String itemId;
+  final String authorId;
+  final String authorName;
+  final String message;
+  final bool found;
+  final int createdAt;
+
+  const FurnitureEgg({
+    required this.itemId,
+    required this.authorId,
+    required this.authorName,
+    required this.message,
+    required this.found,
+    required this.createdAt,
+  });
+
+  factory FurnitureEgg.fromJson(Map<String, dynamic> json) => FurnitureEgg(
+        itemId: json['itemId'] as String? ?? '',
+        authorId: json['authorId'] as String? ?? '',
+        authorName: json['authorName'] as String? ?? 'Ta',
+        message: json['message'] as String? ?? '',
+        found: json['found'] as bool? ?? false,
+        createdAt: (json['createdAt'] as num?)?.toInt() ?? 0,
+      );
+}
+
+class FocusSession {
+  final bool active;
+  final String startedBy;
+  final String starterName;
+  final String activity;
+  final int durationMinutes;
+  final int startedAt;
+  final int endsAt;
+
+  const FocusSession({
+    required this.active,
+    required this.startedBy,
+    required this.starterName,
+    required this.activity,
+    required this.durationMinutes,
+    required this.startedAt,
+    required this.endsAt,
+  });
+
+  factory FocusSession.fromJson(Map<String, dynamic> json) => FocusSession(
+        active: json['active'] as bool? ?? false,
+        startedBy: json['startedBy'] as String? ?? '',
+        starterName: json['starterName'] as String? ?? 'Ta',
+        activity: json['activity'] as String? ?? '一起专注',
+        durationMinutes: (json['durationMinutes'] as num?)?.toInt() ?? 25,
+        startedAt: (json['startedAt'] as num?)?.toInt() ?? 0,
+        endsAt: (json['endsAt'] as num?)?.toInt() ?? 0,
+      );
+}
+
+class DailyQuestionAnswer {
+  final String name;
+  final String answer;
+  final int answeredAt;
+
+  const DailyQuestionAnswer({
+    required this.name,
+    required this.answer,
+    required this.answeredAt,
+  });
+
+  factory DailyQuestionAnswer.fromJson(Map<String, dynamic> json) =>
+      DailyQuestionAnswer(
+        name: json['name'] as String? ?? 'Ta',
+        answer: json['answer'] as String? ?? '',
+        answeredAt: (json['answeredAt'] as num?)?.toInt() ?? 0,
+      );
+}
+
+class DailyQuestionState {
+  final String date;
+  final String question;
+  final Map<String, DailyQuestionAnswer> answers;
+
+  const DailyQuestionState({
+    required this.date,
+    required this.question,
+    required this.answers,
+  });
+
+  factory DailyQuestionState.empty() => DailyQuestionState(
+        date: DateTime.now().toIso8601String().substring(0, 10),
+        question: '如果今天能瞬间出现在对方城市 2 小时，最想一起干嘛？',
+        answers: const {},
+      );
+
+  factory DailyQuestionState.fromJson(Map<String, dynamic> json) {
+    final raw = json['answers'] as Map<String, dynamic>? ?? {};
+    return DailyQuestionState(
+      date: json['date'] as String? ?? '',
+      question: json['question'] as String? ?? '',
+      answers: raw.map(
+        (k, v) => MapEntry(
+          k,
+          DailyQuestionAnswer.fromJson(v as Map<String, dynamic>),
+        ),
+      ),
+    );
+  }
+}
+
+class DecisionWheelState {
+  final String title;
+  final List<String> options;
+  final String? lastResult;
+  final String? spunBy;
+  final int? spunAt;
+
+  const DecisionWheelState({
+    required this.title,
+    required this.options,
+    this.lastResult,
+    this.spunBy,
+    this.spunAt,
+  });
+
+  factory DecisionWheelState.empty() => const DecisionWheelState(
+        title: '今天吃什么？',
+        options: ['火锅', '烤肉', '日料', '麻辣烫', '轻食沙拉', '奶茶炸鸡'],
+      );
+
+  factory DecisionWheelState.fromJson(Map<String, dynamic> json) =>
+      DecisionWheelState(
+        title: json['title'] as String? ?? '今天吃什么？',
+        options: (json['options'] as List<dynamic>? ?? [])
+            .map((e) => e.toString())
+            .toList(),
+        lastResult: json['lastResult'] as String?,
+        spunBy: json['spunBy'] as String?,
+        spunAt: (json['spunAt'] as num?)?.toInt(),
+      );
+}
