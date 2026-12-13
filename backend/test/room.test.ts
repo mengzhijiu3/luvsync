@@ -199,7 +199,7 @@ describe('LuvSync Room Logic', () => {
     expect(room.gomoku.currentTurn).toBe(1);
   });
 
-  test('daily lovePoints cap limits daily gain to 60 and intimate_trigger broadcasts', () => {
+  test('daily lovePoints cap limits daily gain to 60 and diary + touch_vibe + push token work', () => {
     const room = createInitialRoomState('LUV999', 1000);
     for (let i = 0; i < 20; i++) {
       handleRoomMessage(room, 'u1', '宝宝', { type: 'widget_update', note: `n${i}` }, 2000 + i);
@@ -207,15 +207,27 @@ describe('LuvSync Room Logic', () => {
     expect(room.nest.dailyLoveEarned).toBe(60);
     expect(room.nest.lovePoints).toBe(110);
 
-    const res = handleRoomMessage(room, 'u1', '宝宝', {
-      type: 'intimate_trigger',
-      kind: 'check_in',
-      title: '突击查岗！',
-      detail: '30秒内拍张照发给我看',
-      deadlineSec: 30,
+    handleRoomMessage(room, 'u2', '狐狐', { type: 'push_token_set', token: 'tok_abc123' }, 3000);
+    expect(room.pushTokens['u2']).toBe('tok_abc123');
+
+    const diaryRes = handleRoomMessage(room, 'u1', '宝宝', {
+      type: 'diary_add',
+      date: '2026-12-12',
+      mood: '甜蜜',
+      title: '今天一起看了日落',
+      content: '风很温柔，你也很温柔。',
     }, 5000);
-    expect(res.stateChanged).toBe(true);
-    expect((res.broadcast as any).type).toBe('intimate_received');
-    expect(room.latestIntimate?.title).toBe('突击查岗！');
+    expect(diaryRes.stateChanged).toBe(true);
+    expect((diaryRes.broadcast as any).type).toBe('diary_updated');
+    expect(diaryRes.pushNotify?.title).toContain('恋爱日记');
+    expect(room.diary.length).toBe(1);
+
+    const vibeRes = handleRoomMessage(room, 'u1', '宝宝', {
+      type: 'touch_vibe',
+      intensity: 200,
+      durationMs: 140,
+    }, 6000);
+    expect(vibeRes.stateChanged).toBe(false);
+    expect((vibeRes.broadcast as any).type).toBe('touch_vibe_received');
   });
 });

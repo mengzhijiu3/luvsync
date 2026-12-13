@@ -25,12 +25,24 @@ class _HomeScreenState extends State<HomeScreen> {
   final _pokeMsgCtrl = TextEditingController();
   final _moodNoteCtrl = TextEditingController();
   final _wishCtrl = TextEditingController();
+  final _diaryTitleCtrl = TextEditingController();
+  final _diaryContentCtrl = TextEditingController();
+  final _pushTokenCtrl = TextEditingController();
   String? _pendingPhotoBase64;
+  String? _pendingDiaryPhotoBase64;
   String _selectedMood = '想你';
+  String _diaryMood = '甜蜜';
 
   static const _moods = ['开心', '想你', '犯困', '忙碌', '委屈', '元气满满'];
+  static const _diaryMoods = ['甜蜜', '日常', '心动', '小确幸', '思念', '纪念'];
   static const _heroPhoto =
       'https://images.unsplash.com/photo-1516589178581-6cd7833ae3b2?w=900&q=80';
+
+  @override
+  void initState() {
+    super.initState();
+    _pushTokenCtrl.text = widget.service.myPushToken;
+  }
 
   @override
   void dispose() {
@@ -38,6 +50,9 @@ class _HomeScreenState extends State<HomeScreen> {
     _pokeMsgCtrl.dispose();
     _moodNoteCtrl.dispose();
     _wishCtrl.dispose();
+    _diaryTitleCtrl.dispose();
+    _diaryContentCtrl.dispose();
+    _pushTokenCtrl.dispose();
     super.dispose();
   }
 
@@ -93,6 +108,225 @@ class _HomeScreenState extends State<HomeScreen> {
         );
       }
     }
+  }
+
+  Future<void> _pickDiaryPhoto() async {
+    try {
+      final picker = ImagePicker();
+      final file = await picker.pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 800,
+        maxHeight: 800,
+        imageQuality: 65,
+      );
+      if (file == null) return;
+      final bytes = await file.readAsBytes();
+      setState(() {
+        _pendingDiaryPhotoBase64 = base64Encode(bytes);
+      });
+    } catch (_) {}
+  }
+
+  void _openDiaryComposer() {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) => Padding(
+          padding: EdgeInsets.fromLTRB(
+            20,
+            20,
+            20,
+            MediaQuery.of(ctx).viewInsets.bottom + 24,
+          ),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text('写一篇双人日记', style: LuvText.sectionTitle),
+                const SizedBox(height: 4),
+                const Text('写完会同步保存给对方，并记录今天的日期与心情 (+5 心动值)', style: LuvText.editorialLight),
+                const SizedBox(height: 14),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: _diaryMoods.map((m) {
+                    final sel = _diaryMood == m;
+                    return GestureDetector(
+                      onTap: () {
+                        setState(() => _diaryMood = m);
+                        setSheetState(() {});
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: sel ? LuvColors.obsidian : LuvColors.silkCream,
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Text(m, style: sel ? LuvText.labelBoldWhite : LuvText.labelBold),
+                      ),
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _diaryTitleCtrl,
+                  style: LuvText.bodyRegular,
+                  decoration: InputDecoration(
+                    hintText: '日记标题（例如：今天一起去吃了火锅）',
+                    hintStyle: LuvText.editorialLight,
+                    filled: true,
+                    fillColor: LuvColors.silkCream,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      borderSide: BorderSide.none,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _diaryContentCtrl,
+                  maxLines: 4,
+                  style: LuvText.bodyRegular,
+                  decoration: InputDecoration(
+                    hintText: '记录今天发生的小事、想说的话或难忘瞬间...',
+                    hintStyle: LuvText.editorialLight,
+                    filled: true,
+                    fillColor: LuvColors.silkCream,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      borderSide: BorderSide.none,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    GestureDetector(
+                      onTap: () async {
+                        await _pickDiaryPhoto();
+                        setSheetState(() {});
+                      },
+                      child: Container(
+                        height: 44,
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        decoration: BoxDecoration(
+                          color: LuvColors.warmLinen,
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Row(
+                          children: [
+                            const VectorIcon('image', size: 16, color: Colors.black, fallback: Icons.photo_outlined),
+                            const SizedBox(width: 6),
+                            Text(
+                              _pendingDiaryPhotoBase64 != null ? '已选配图' : '附带照片',
+                              style: LuvText.labelBold,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: GestureDetector(
+                        onTap: () {
+                          final title = _diaryTitleCtrl.text.trim();
+                          final content = _diaryContentCtrl.text.trim();
+                          if (title.isEmpty && content.isEmpty) return;
+                          final today = DateTime.now().toIso8601String().substring(0, 10);
+                          widget.service.addDiaryEntry(
+                            date: today,
+                            mood: _diaryMood,
+                            title: title,
+                            content: content,
+                            photoBase64: _pendingDiaryPhotoBase64,
+                          );
+                          _diaryTitleCtrl.clear();
+                          _diaryContentCtrl.clear();
+                          setState(() => _pendingDiaryPhotoBase64 = null);
+                          Navigator.pop(ctx);
+                        },
+                        child: Container(
+                          height: 44,
+                          decoration: BoxDecoration(
+                            color: LuvColors.obsidian,
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          alignment: Alignment.center,
+                          child: const Text('保存日记', style: LuvText.labelBoldWhite),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _openPushTokenDialog() {
+    _pushTokenCtrl.text = widget.service.myPushToken;
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        title: const Text('微信兜底推送 (防漏消息)', style: LuvText.sectionTitle),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              '针对鸿蒙/卓易通切后台断连问题：当检测到你的手机已切后台断线时，服务器会自动通过 PushPlus 把对方发来的震动、纸条和日记推送到你的微信。\n\n获取方式：微信搜「PushPlus 推送加」公众号 → 复制你的 Token 粘贴到下面即可（完全免费）。',
+              style: LuvText.editorialLight,
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _pushTokenCtrl,
+              style: LuvText.bodyRegular,
+              decoration: InputDecoration(
+                hintText: '粘贴你的 PushPlus Token',
+                hintStyle: LuvText.editorialLight,
+                filled: true,
+                fillColor: LuvColors.silkCream,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: BorderSide.none,
+                ),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('取消', style: LuvText.labelBold),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: LuvColors.obsidian),
+            onPressed: () {
+              widget.service.setPushToken(_pushTokenCtrl.text);
+              Navigator.pop(ctx);
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  backgroundColor: LuvColors.obsidian,
+                  content: Text('微信兜底推送已配置成功', style: LuvText.labelBoldWhite),
+                ),
+              );
+            },
+            child: const Text('保存', style: LuvText.labelBoldWhite),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _pickPhoto() async {
@@ -741,6 +975,105 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
         const SizedBox(height: 16),
 
+        // 6.5 双人恋爱日记本（文字 + 照片 + 心情标签）
+        AtelierCard(
+          color: Colors.white,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const VectorIcon('book-heart', size: 20, color: Colors.black, fallback: Icons.menu_book_outlined),
+                  const SizedBox(width: 8),
+                  const Expanded(child: Text('双人恋爱日记 · 回忆本', style: LuvText.sectionTitle)),
+                  GestureDetector(
+                    onTap: _openDiaryComposer,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                      decoration: BoxDecoration(
+                        color: LuvColors.obsidian,
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: const Text('写日记', style: LuvText.labelBoldWhite),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              const Text('记录每天的心情、合照与小事，双方永久同步留存', style: LuvText.editorialLight),
+              const SizedBox(height: 12),
+              if (s.diary.isEmpty)
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: LuvColors.silkCream,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: const Text('还没有日记，点右上角「写日记」记下今天吧~', style: LuvText.editorialLight),
+                )
+              else
+                ...s.diary.map(
+                  (d) => Container(
+                    margin: const EdgeInsets.only(bottom: 10),
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: LuvColors.silkCream,
+                      borderRadius: BorderRadius.circular(18),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: LuvColors.champagneBlush,
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Text(d.mood, style: const TextStyle(color: Colors.black, fontSize: 11, fontWeight: FontWeight.w600)),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                '${d.date} · ${d.authorName}',
+                                style: LuvText.editorialLight,
+                              ),
+                            ),
+                            GestureDetector(
+                              onTap: () => s.deleteDiaryEntry(d.id),
+                              child: const VectorIcon('trash-2', size: 15, color: Colors.black, fallback: Icons.delete_outline),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Text(d.title, style: LuvText.labelBold),
+                        if (d.content.isNotEmpty) ...[
+                          const SizedBox(height: 4),
+                          Text(d.content, style: LuvText.bodyRegular),
+                        ],
+                        if (d.photoBase64 != null && d.photoBase64!.isNotEmpty) ...[
+                          const SizedBox(height: 10),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(14),
+                            child: Image.memory(
+                              base64Decode(d.photoBase64!),
+                              height: 160,
+                              width: double.infinity,
+                              fit: BoxFit.cover,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+
         // 7. 授权查看对方手机状态 & 同步看对方屏幕
         AtelierCard(
           color: Colors.white,
@@ -779,6 +1112,32 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
                 const SizedBox(height: 12),
               ],
+              GestureDetector(
+                onTap: _openPushTokenDialog,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  margin: const EdgeInsets.only(bottom: 10),
+                  decoration: BoxDecoration(
+                    color: s.myPushToken.isNotEmpty ? LuvColors.softSage : LuvColors.champagneBlush,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Row(
+                    children: [
+                      const VectorIcon('bell-ring', size: 16, color: Colors.black, fallback: Icons.notifications_active_outlined),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          s.myPushToken.isNotEmpty
+                              ? '微信兜底推送已开启（鸿蒙切后台防漏提醒）'
+                              : '鸿蒙防漏消息：绑定微信兜底推送（免费）',
+                          style: LuvText.labelBold,
+                        ),
+                      ),
+                      const VectorIcon('chevron-right', size: 16, color: Colors.black, fallback: Icons.chevron_right),
+                    ],
+                  ),
+                ),
+              ),
               GestureDetector(
                 onTap: () async {
                   await NativeBridge.requestIgnoreBatteryOptimizations();

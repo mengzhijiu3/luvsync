@@ -425,35 +425,38 @@ class ScreenShareSession {
       );
 }
 
-class IntimateEvent {
+class DiaryEntry {
   final String id;
-  final String kind; // 'check_in' | 'punishment' | 'dice'
-  final String senderId;
-  final String senderName;
+  final String authorId;
+  final String authorName;
+  final String date;
+  final String mood;
   final String title;
-  final String detail;
-  final int? deadlineSec;
-  final int timestamp;
+  final String content;
+  final String? photoBase64;
+  final int createdAt;
 
-  const IntimateEvent({
+  const DiaryEntry({
     required this.id,
-    required this.kind,
-    required this.senderId,
-    required this.senderName,
+    required this.authorId,
+    required this.authorName,
+    required this.date,
+    required this.mood,
     required this.title,
-    required this.detail,
-    this.deadlineSec,
-    required this.timestamp,
+    required this.content,
+    this.photoBase64,
+    required this.createdAt,
   });
 
-  factory IntimateEvent.fromJson(Map<String, dynamic> json) => IntimateEvent(
+  factory DiaryEntry.fromJson(Map<String, dynamic> json) => DiaryEntry(
         id: json['id'] as String? ?? '',
-        kind: json['kind'] as String? ?? 'check_in',
-        senderId: json['senderId'] as String? ?? '',
-        senderName: json['senderName'] as String? ?? 'Ta',
+        authorId: json['authorId'] as String? ?? '',
+        authorName: json['authorName'] as String? ?? '我们',
+        date: json['date'] as String? ?? '',
+        mood: json['mood'] as String? ?? '开心',
         title: json['title'] as String? ?? '',
-        detail: json['detail'] as String? ?? '',
-        deadlineSec: (json['deadlineSec'] as num?)?.toInt(),
-        timestamp: (json['timestamp'] as num?)?.toInt() ?? 0,
+        content: json['content'] as String? ?? '',
+        photoBase64: json['photoBase64'] as String?,
+        createdAt: (json['createdAt'] as num?)?.toInt() ?? 0,
       );
 }

@@ -42,5 +42,14 @@ void main() {
       service.sendWidgetNote('note $i');
     }
     expect(service.nest.dailyLoveEarned, RoomService.dailyLoveCap);
+
+    service.addDiaryEntry(
+      date: '2026-12-12',
+      mood: '甜蜜',
+      title: '散步',
+      content: '一起买了热奶茶',
+    );
+    expect(service.diary.length, 1);
+    expect(service.diary.first.title, '散步');
   });
 }

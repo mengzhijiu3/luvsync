@@ -68,15 +68,16 @@ export interface NestState {
   lastFedAt: number;
 }
 
-export interface IntimateEvent {
+export interface DiaryEntry {
   id: string;
-  kind: 'check_in' | 'punishment' | 'dice';
-  senderId: string;
-  senderName: string;
+  authorId: string;
+  authorName: string;
+  date: string;
+  mood: string;
   title: string;
-  detail: string;
-  deadlineSec?: number;
-  timestamp: number;
+  content: string;
+  photoBase64?: string;
+  createdAt: number;
 }
 
 export interface WishItem {
@@ -123,6 +124,8 @@ export interface RoomState {
   anniversaryPhotoBase64?: string;
   loveHistory: number[];
   wishes: WishItem[];
+  diary: DiaryEntry[];
+  pushTokens: Record<string, string>; // userId -> PushPlus token
   members: Record<string, { userId: string; name: string; device: string; online: boolean; lastSeen: number }>;
   widget: WidgetState | null;
   strokes: DrawStroke[];
@@ -134,7 +137,6 @@ export interface RoomState {
   statusPermissions: Record<string, StatusPermission>; // key = viewer userId
   screenShare: ScreenShareSession | null;
   recentPokes: PokeEvent[];
-  latestIntimate?: IntimateEvent | null;
 }
 
 export type ClientMessage =
@@ -154,7 +156,10 @@ export type ClientMessage =
   | { type: 'wish_delete'; id: string }
   | { type: 'anniversary_set'; date: string }
   | { type: 'anniversary_photo_set'; photoBase64: string }
-  | { type: 'intimate_trigger'; kind: 'check_in' | 'punishment' | 'dice'; title: string; detail: string; deadlineSec?: number }
+  | { type: 'push_token_set'; token: string }
+  | { type: 'diary_add'; date: string; mood: string; title: string; content: string; photoBase64?: string }
+  | { type: 'diary_delete'; id: string }
+  | { type: 'touch_vibe'; intensity: number; durationMs: number }
   | { type: 'media_sync'; title: string; url: string; action: 'play' | 'pause' | 'seek'; positionSec: number }
   | { type: 'status_request'; requestId: string }
   | { type: 'status_response'; requestId: string; requesterId: string; granted: boolean; durationMinutes?: number }

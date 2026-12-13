@@ -69,8 +69,10 @@ class RoomService extends ChangeNotifier {
   StatusRequestEvent? pendingStatusRequest;
   // 最新收到的“想你了”弹窗提示
   PokeItem? latestIncomingPoke;
-  // 最新收到的“查岗 / 惩罚 / 骰子”弹窗提示
-  IntimateEvent? latestIntimateEvent;
+  // 情侣共享日记 & 微信兜底推送 Token
+  List<DiaryEntry> diary = [];
+  String myPushToken = '';
+  int _lastHandledPokeTimestamp = 0;
 
   WebSocketChannel? _channel;
   StreamSubscription? _sub;
@@ -98,6 +100,8 @@ class RoomService extends ChangeNotifier {
     roomCode = prefs.getString('roomCode') ?? '';
     userId = prefs.getString('userId') ?? '';
     userName = prefs.getString('userName') ?? '';
+    myPushToken = prefs.getString('myPushToken') ?? '';
+    _lastHandledPokeTimestamp = prefs.getInt('lastHandledPokeTimestamp') ?? 0;
     anniversaryPhotoBase64 = prefs.getString('anniversaryPhotoBase64');
     if (serverUrl == 'local://demo') {
       isLocalDemoMode = true;
@@ -235,6 +239,10 @@ class RoomService extends ChangeNotifier {
         send({'type': 'ping'});
       });
 
+      if (myPushToken.isNotEmpty) {
+        send({'type': 'push_token_set', 'token': myPushToken});
+      }
+
       _statusReportTimer?.cancel();
       _reportMyPhoneStatus();
       _statusReportTimer = Timer.periodic(const Duration(seconds: 15), (_) {
@@ -321,6 +329,7 @@ class RoomService extends ChangeNotifier {
           }
           if (poke.senderId != userId) {
             latestIncomingPoke = poke;
+            _markPokeHandled(poke.timestamp);
             NativeBridge.vibratePattern(poke.pattern,
                 customPattern: poke.customPattern);
             if (!isAppInForeground) {
@@ -332,27 +341,23 @@ class RoomService extends ChangeNotifier {
             }
           }
           break;
-        case 'intimate_received':
-          final evt =
-              IntimateEvent.fromJson(msg['event'] as Map<String, dynamic>);
+        case 'touch_vibe_received':
+          final senderId = msg['senderId'] as String? ?? '';
+          if (senderId != userId) {
+            final dur = (msg['durationMs'] as num?)?.toInt() ?? 120;
+            NativeBridge.vibratePattern('custom', customPattern: [0, dur]);
+          }
+          break;
+        case 'diary_updated':
+          diary = (msg['diary'] as List<dynamic>? ?? [])
+              .map((e) => DiaryEntry.fromJson(e as Map<String, dynamic>))
+              .toList();
           if (msg['lovePoints'] != null) {
-            _syncLovePointsFromServer(
-              (msg['lovePoints'] as num).toInt(),
-              dailyEarned: (msg['dailyLoveEarned'] as num?)?.toInt(),
-            );
+            _syncLovePointsFromServer((msg['lovePoints'] as num).toInt());
           }
-          if (evt.senderId != userId) {
-            latestIntimateEvent = evt;
-            NativeBridge.vibratePattern(
-                evt.kind == 'check_in' ? 'sos' : 'kiss');
-            if (!isAppInForeground) {
-              NativeBridge.showPokePopup(
-                senderName: evt.senderName,
-                title: evt.title,
-                message: evt.detail,
-              );
-            }
-          }
+          break;
+        case 'push_token_saved':
+          myPushToken = msg['token'] as String? ?? myPushToken;
           break;
         case 'draw_stroke':
           final stroke =
@@ -545,6 +550,15 @@ class RoomService extends ChangeNotifier {
           .map((e) => WishItem.fromJson(e as Map<String, dynamic>))
           .toList();
     }
+    if (state['diary'] is List) {
+      diary = (state['diary'] as List<dynamic>)
+          .map((e) => DiaryEntry.fromJson(e as Map<String, dynamic>))
+          .toList();
+    }
+    if (state['myPushToken'] is String &&
+        (state['myPushToken'] as String).isNotEmpty) {
+      myPushToken = state['myPushToken'] as String;
+    }
     if (state['widget'] != null) {
       widgetNote =
           WidgetNoteData.fromJson(state['widget'] as Map<String, dynamic>);
@@ -585,7 +599,24 @@ class RoomService extends ChangeNotifier {
     recentPokes = (state['recentPokes'] as List<dynamic>? ?? [])
         .map((e) => PokeItem.fromJson(e as Map<String, dynamic>))
         .toList();
+    // 上线/重连补弹：如果后台期间错过了对方的新震动，上线立刻补弹一次
+    for (final p in recentPokes.reversed) {
+      if (p.senderId != userId && p.timestamp > _lastHandledPokeTimestamp) {
+        latestIncomingPoke = p;
+        _markPokeHandled(p.timestamp);
+        NativeBridge.vibratePattern(p.pattern, customPattern: p.customPattern);
+        break;
+      }
+    }
     _syncNativeWidget();
+  }
+
+  void _markPokeHandled(int ts) {
+    if (ts > _lastHandledPokeTimestamp) {
+      _lastHandledPokeTimestamp = ts;
+      SharedPreferences.getInstance()
+          .then((p) => p.setInt('lastHandledPokeTimestamp', ts));
+    }
   }
 
   void _applyMembers(Map<String, dynamic> raw) {
@@ -688,33 +719,59 @@ class RoomService extends ChangeNotifier {
     });
   }
 
-  void triggerIntimate({
-    required String kind,
+  Future<void> setPushToken(String token) async {
+    myPushToken = token.trim();
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('myPushToken', myPushToken);
+    send({'type': 'push_token_set', 'token': myPushToken});
+  }
+
+  void addDiaryEntry({
+    required String date,
+    required String mood,
     required String title,
-    required String detail,
-    int? deadlineSec,
+    required String content,
+    String? photoBase64,
   }) {
-    final evt = IntimateEvent(
-      id: 'int_${DateTime.now().millisecondsSinceEpoch}',
-      kind: kind,
-      senderId: userId,
-      senderName: userName.isEmpty ? '宝宝' : userName,
-      title: title,
-      detail: detail,
-      deadlineSec: deadlineSec,
-      timestamp: DateTime.now().millisecondsSinceEpoch,
+    final t = title.trim();
+    final c = content.trim();
+    if (t.isEmpty && c.isEmpty) return;
+    final entry = DiaryEntry(
+      id: 'd_${DateTime.now().millisecondsSinceEpoch}',
+      authorId: userId,
+      authorName: userName.isEmpty ? '宝宝' : userName,
+      date: date,
+      mood: mood,
+      title: t.isEmpty ? '今天的记录' : t,
+      content: c,
+      photoBase64: photoBase64,
+      createdAt: DateTime.now().millisecondsSinceEpoch,
     );
-    _bumpLovePoints(2);
-    if (isLocalDemoMode) {
-      latestIntimateEvent = evt;
-    }
+    diary = [entry, ...diary];
+    _bumpLovePoints(5);
     notifyListeners();
     send({
-      'type': 'intimate_trigger',
-      'kind': kind,
-      'title': title,
-      'detail': detail,
-      if (deadlineSec != null) 'deadlineSec': deadlineSec,
+      'type': 'diary_add',
+      'date': date,
+      'mood': mood,
+      'title': entry.title,
+      'content': c,
+      if (photoBase64 != null) 'photoBase64': photoBase64,
+    });
+  }
+
+  void deleteDiaryEntry(String id) {
+    diary = diary.where((d) => d.id != id).toList();
+    notifyListeners();
+    send({'type': 'diary_delete', 'id': id});
+  }
+
+  void sendTouchVibe({int intensity = 180, int durationMs = 120}) {
+    send({
+      'type': 'touch_vibe',
+      'intensity': intensity,
+      'durationMs': durationMs,
     });
   }
 
@@ -1182,11 +1239,6 @@ class RoomService extends ChangeNotifier {
 
   void clearLatestPoke() {
     latestIncomingPoke = null;
-    notifyListeners();
-  }
-
-  void clearLatestIntimate() {
-    latestIntimateEvent = null;
     notifyListeners();
   }
 

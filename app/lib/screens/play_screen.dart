@@ -1,7 +1,8 @@
-import 'dart:math';
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 
+import '../services/native_bridge.dart';
 import '../services/room_service.dart';
 import '../theme/luv_theme.dart';
 import '../widgets/vector_icon.dart';
@@ -24,27 +25,13 @@ class _PlayScreenState extends State<PlayScreen> {
   bool _videoLoading = false;
   String? _videoError;
   int _lastSyncedAt = 0;
-  final _rng = Random();
-  String _lastIntimateResult = '点击下方按钮，给另一半发起突击查岗或色色小惩罚~';
 
-  static const _checkIns = [
-    ('突击查岗 · 现拍自拍', '30 秒内拍一张现在的样子发给我，超时就接受惩罚！', 30),
-    ('突击查岗 · 报备坐标', '立刻告诉我你在哪、旁边有谁，30 秒倒计时！', 30),
-    ('突击查岗 · 语音撒娇', '发一条 10 秒撩人语音给我听，不准敷衍哦~', 45),
-  ];
-
-  static const _punishments = [
-    '惩罚：发一张锁骨或腿部小特写照片给对方看',
-    '惩罚：立刻打一通语音电话，用最酥的声音叫 3 声老公/老婆',
-    '惩罚：下次见面时，乖乖站好被亲满 1 分钟不准躲',
-    '惩罚：写一句羞耻又撩人的情话设为对方桌面小组件',
-    '惩罚：晚上洗完澡发一张刚出浴的微湿自拍',
-    '惩罚：解锁对方任意一个不过分的亲密小要求（有效期 24 小时）',
-  ];
-
-  static const _diceParts = ['嘴唇', '耳朵', '锁骨', '脖子', '腰间', '手腕'];
-  static const _diceActions = ['轻吻', '轻咬', '舔舐', '吹气', '抱紧摩挲', '画圈轻抚'];
-  static const _diceDurations = ['10 秒', '30 秒', '1 分钟', '直到对方求饶'];
+  // 指尖实时震动遥控器状态
+  bool _touchingPad = false;
+  double _touchIntensity = 0.65;
+  int _touchDurationMs = 140;
+  Timer? _touchLoopTimer;
+  DateTime _lastTouchSend = DateTime.fromMillisecondsSinceEpoch(0);
 
   static const _presets = [
     (
@@ -70,11 +57,40 @@ class _PlayScreenState extends State<PlayScreen> {
 
   @override
   void dispose() {
+    _touchLoopTimer?.cancel();
     widget.service.removeListener(_onServiceChanged);
     _videoCtrl?.dispose();
     _titleCtrl.dispose();
     _urlCtrl.dispose();
     super.dispose();
+  }
+
+  void _triggerTouchPulse() {
+    final now = DateTime.now();
+    if (now.difference(_lastTouchSend).inMilliseconds < 150) return;
+    _lastTouchSend = now;
+    final dur = (_touchDurationMs * (0.5 + _touchIntensity * 0.8)).round().clamp(60, 450);
+    NativeBridge.vibratePattern('custom', customPattern: [0, 35]);
+    widget.service.sendTouchVibe(
+      intensity: (_touchIntensity * 255).round().clamp(40, 255),
+      durationMs: dur,
+    );
+  }
+
+  void _startTouchHold() {
+    setState(() => _touchingPad = true);
+    _triggerTouchPulse();
+    _touchLoopTimer?.cancel();
+    _touchLoopTimer = Timer.periodic(const Duration(milliseconds: 220), (_) {
+      if (_touchingPad) {
+        _triggerTouchPulse();
+      }
+    });
+  }
+
+  void _stopTouchHold() {
+    _touchLoopTimer?.cancel();
+    if (mounted) setState(() => _touchingPad = false);
   }
 
   void _onServiceChanged() {
@@ -463,7 +479,7 @@ class _PlayScreenState extends State<PlayScreen> {
         ),
         const SizedBox(height: 16),
 
-        // 3. 深夜小情趣 · 突击查岗 / 惩罚转盘 / 微醺骰子
+        // 3. 指尖实时震动遥控器（按住/滑动即时把触感传到对方手机）
         AtelierCard(
           color: LuvColors.champagneBlush,
           child: Column(
@@ -471,95 +487,122 @@ class _PlayScreenState extends State<PlayScreen> {
             children: [
               const Row(
                 children: [
-                  VectorIcon('flame', size: 20, color: Colors.black, fallback: Icons.local_fire_department),
+                  VectorIcon('sparkles', size: 20, color: Colors.black, fallback: Icons.touch_app),
                   SizedBox(width: 8),
-                  Text('深夜小情趣 · 查岗与惩罚', style: LuvText.sectionTitle),
+                  Text('指尖实时震动遥控器', style: LuvText.sectionTitle),
                 ],
               ),
               const SizedBox(height: 4),
-              const Text('点击会同步在对方手机弹窗提醒并震动，超适合异地升温', style: LuvText.editorialLight),
-              const SizedBox(height: 12),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(18),
+              const Text(
+                '按住或轻滑下方感应区，把指尖的节奏实时传到对方手机上（像隔空牵手与轻拍）',
+                style: LuvText.editorialLight,
+              ),
+              const SizedBox(height: 14),
+              GestureDetector(
+                onTapDown: (_) => _startTouchHold(),
+                onTapUp: (_) => _stopTouchHold(),
+                onTapCancel: _stopTouchHold,
+                onPanStart: (_) => _startTouchHold(),
+                onPanUpdate: (details) {
+                  // 纵向滑动实时调节震动强度
+                  final next = (1.0 - (details.localPosition.dy / 160)).clamp(0.15, 1.0);
+                  setState(() => _touchIntensity = next);
+                  _triggerTouchPulse();
+                },
+                onPanEnd: (_) => _stopTouchHold(),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 160),
+                  height: 155,
+                  width: double.infinity,
+                  decoration: BoxDecoration(
+                    color: _touchingPad ? LuvColors.obsidian : Colors.white,
+                    borderRadius: BorderRadius.circular(24),
+                  ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      VectorIcon(
+                        'heart-pulse',
+                        size: _touchingPad ? 42 : 34,
+                        color: _touchingPad ? Colors.white : Colors.black,
+                        fallback: Icons.favorite,
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        _touchingPad ? '正在隔空传震中... 滑动调强弱' : '长按或滑动这里 · 隔空传递心跳',
+                        style: _touchingPad ? LuvText.labelBoldWhite : LuvText.labelBold,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '当前力度 ${(_touchIntensity * 100).round()}% · 单次时长 ${_touchDurationMs}ms',
+                        style: _touchingPad ? LuvText.editorialLightWhite : LuvText.editorialLight,
+                      ),
+                    ],
+                  ),
                 ),
-                child: Text(_lastIntimateResult, style: LuvText.bodyRegular),
               ),
               const SizedBox(height: 12),
               Row(
                 children: [
                   Expanded(
                     child: GestureDetector(
-                      onTap: () {
-                        final pick = _checkIns[_rng.nextInt(_checkIns.length)];
-                        setState(() => _lastIntimateResult = '已发起【${pick.$1}】：${pick.$2}');
-                        widget.service.triggerIntimate(
-                          kind: 'check_in',
-                          title: pick.$1,
-                          detail: pick.$2,
-                          deadlineSec: pick.$3,
-                        );
-                      },
+                      onTap: () => setState(() {
+                        _touchIntensity = 0.35;
+                        _touchDurationMs = 90;
+                      }),
                       child: Container(
-                        height: 46,
+                        height: 40,
                         decoration: BoxDecoration(
-                          color: LuvColors.obsidian,
-                          borderRadius: BorderRadius.circular(16),
+                          color: _touchDurationMs == 90 ? LuvColors.obsidian : Colors.white,
+                          borderRadius: BorderRadius.circular(14),
                         ),
                         alignment: Alignment.center,
-                        child: const Text('突击查岗', style: LuvText.labelBoldWhite),
+                        child: Text(
+                          '轻柔轻点',
+                          style: _touchDurationMs == 90 ? LuvText.labelBoldWhite : LuvText.labelBold,
+                        ),
                       ),
                     ),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: GestureDetector(
-                      onTap: () {
-                        final p = _punishments[_rng.nextInt(_punishments.length)];
-                        setState(() => _lastIntimateResult = p);
-                        widget.service.triggerIntimate(
-                          kind: 'punishment',
-                          title: '专属色色小惩罚',
-                          detail: p,
-                        );
-                      },
+                      onTap: () => setState(() {
+                        _touchIntensity = 0.65;
+                        _touchDurationMs = 140;
+                      }),
                       child: Container(
-                        height: 46,
+                        height: 40,
                         decoration: BoxDecoration(
-                          color: LuvColors.velvetRose,
-                          borderRadius: BorderRadius.circular(16),
+                          color: _touchDurationMs == 140 ? LuvColors.obsidian : Colors.white,
+                          borderRadius: BorderRadius.circular(14),
                         ),
                         alignment: Alignment.center,
-                        child: const Text('惩罚转盘', style: LuvText.labelBoldWhite),
+                        child: Text(
+                          '心跳节奏',
+                          style: _touchDurationMs == 140 ? LuvText.labelBoldWhite : LuvText.labelBold,
+                        ),
                       ),
                     ),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: GestureDetector(
-                      onTap: () {
-                        final part = _diceParts[_rng.nextInt(_diceParts.length)];
-                        final act = _diceActions[_rng.nextInt(_diceActions.length)];
-                        final dur = _diceDurations[_rng.nextInt(_diceDurations.length)];
-                        final res = '微醺骰子结果：$act对方的「$part」 · $dur';
-                        setState(() => _lastIntimateResult = res);
-                        widget.service.triggerIntimate(
-                          kind: 'dice',
-                          title: '微醺情趣骰子',
-                          detail: res,
-                        );
-                      },
+                      onTap: () => setState(() {
+                        _touchIntensity = 1.0;
+                        _touchDurationMs = 260;
+                      }),
                       child: Container(
-                        height: 46,
+                        height: 40,
                         decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(16),
+                          color: _touchDurationMs == 260 ? LuvColors.obsidian : Colors.white,
+                          borderRadius: BorderRadius.circular(14),
                         ),
                         alignment: Alignment.center,
-                        child: const Text('情趣骰子', style: LuvText.labelBold),
+                        child: Text(
+                          '强烈抱抱',
+                          style: _touchDurationMs == 260 ? LuvText.labelBoldWhite : LuvText.labelBold,
+                        ),
                       ),
                     ),
                   ),

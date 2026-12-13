@@ -107,6 +107,43 @@ function sendToUser(roomCode: string, userId: string, payload: unknown): void {
   }
 }
 
+async function triggerWeChatFallbackPush(
+  room: RoomState,
+  roomCode: string,
+  notify: { title: string; content: string; excludeUserId: string }
+): Promise<void> {
+  const tokens = room.pushTokens ?? {};
+  const set = roomSockets.get(roomCode);
+  const onlineIds = new Set<string>();
+  if (set) {
+    for (const ws of set) {
+      const m = socketMeta.get(ws);
+      if (m) onlineIds.add(m.userId);
+    }
+  }
+
+  for (const [uid, token] of Object.entries(tokens)) {
+    if (!token || uid === notify.excludeUserId) continue;
+    // 对方已掉线（如鸿蒙/卓易通切后台被冻结）时，立刻走 PushPlus 微信推送兜底
+    if (!onlineIds.has(uid)) {
+      try {
+        await fetch('https://www.pushplus.plus/send', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            token,
+            title: notify.title,
+            content: notify.content,
+            template: 'txt',
+          }),
+        });
+      } catch {
+        // Ignore network issues on fallback push
+      }
+    }
+  }
+}
+
 const server = Bun.serve<SocketMeta>({
   port: PORT,
   fetch(req, bunServer) {
@@ -211,6 +248,9 @@ const server = Bun.serve<SocketMeta>({
           for (const target of result.toUser) {
             sendToUser(roomCode, target.userId, target.payload);
           }
+        }
+        if (result.pushNotify) {
+          void triggerWeChatFallbackPush(room, roomCode, result.pushNotify);
         }
       } catch {
         sendJson(ws, { type: 'error', message: '消息格式错误' });

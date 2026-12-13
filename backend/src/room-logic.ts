@@ -66,6 +66,8 @@ export function createInitialRoomState(roomCode: string, now = Date.now()): Room
       { id: 'w1', title: '一起看一次日落海边', done: false, createdBy: 'system', createdAt: now },
       { id: 'w2', title: '连麦看完一部浪漫电影', done: false, createdBy: 'system', createdAt: now },
     ],
+    diary: [],
+    pushTokens: {},
     members: {},
     widget: null,
     strokes: [],
@@ -119,6 +121,7 @@ export interface DispatchOutput {
   broadcast?: Record<string, unknown>;
   toUser?: { userId: string; payload: Record<string, unknown> }[];
   reply?: Record<string, unknown>;
+  pushNotify?: { title: string; content: string; excludeUserId: string };
   stateChanged: boolean;
 }
 
@@ -139,6 +142,8 @@ export function sanitizeRoomForUser(state: RoomState, viewerId: string, now = Da
     anniversaryPhotoBase64: state.anniversaryPhotoBase64 ?? null,
     loveHistory: state.loveHistory ?? [18, 24, 31, 29, 38, 44, 50],
     wishes: state.wishes ?? [],
+    diary: state.diary ?? [],
+    myPushToken: state.pushTokens?.[viewerId] ?? '',
     members: state.members,
     widget: state.widget,
     strokes: state.strokes,
@@ -150,7 +155,6 @@ export function sanitizeRoomForUser(state: RoomState, viewerId: string, now = Da
     statusPermissionGrantedUntil: perm && perm.grantedUntil > now ? perm.grantedUntil : null,
     screenShare: state.screenShare && state.screenShare.grantedUntil > now ? state.screenShare : null,
     recentPokes: state.recentPokes.slice(-10),
-    latestIntimate: state.latestIntimate ?? null,
   };
 }
 
@@ -184,6 +188,11 @@ export function handleRoomMessage(
         widget: state.widget,
         lovePoints: state.nest.lovePoints,
       },
+      pushNotify: {
+        excludeUserId: senderId,
+        title: `${senderName} 发来了一张新纸条`,
+        content: note || '给你发了一张新照片，快点开小窝看看~',
+      },
     };
   }
 
@@ -202,12 +211,24 @@ export function handleRoomMessage(
       state.recentPokes = state.recentPokes.slice(-30);
     }
     awardLovePoints(state.nest, 2, now);
+    const labelMap: Record<string, string> = {
+      heartbeat: '心跳震动',
+      kiss: '亲亲连震',
+      hug: '抱抱长震',
+      sos: '紧急呼唤',
+      custom: '指尖震动',
+    };
     return {
       stateChanged: true,
       broadcast: {
         type: 'poke_received',
         poke,
         lovePoints: state.nest.lovePoints,
+      },
+      pushNotify: {
+        excludeUserId: senderId,
+        title: `${senderName} 发来了「${labelMap[msg.pattern] ?? '心动震动'}」`,
+        content: msg.message?.trim() ? `悄悄话：${msg.message.trim()}` : '你的小窝正在想你，快点开 LuvSync 看看~',
       },
     };
   }
@@ -444,26 +465,76 @@ export function handleRoomMessage(
     };
   }
 
-  if (msg.type === 'intimate_trigger') {
-    const evt = {
-      id: `int_${now}_${Math.random().toString(36).slice(2, 6)}`,
-      kind: msg.kind,
-      senderId,
-      senderName,
-      title: (msg.title ?? '').slice(0, 60),
-      detail: (msg.detail ?? '').slice(0, 200),
-      deadlineSec: msg.deadlineSec,
-      timestamp: now,
+  if (msg.type === 'push_token_set') {
+    if (!state.pushTokens) state.pushTokens = {};
+    const token = (msg.token ?? '').trim().slice(0, 80);
+    if (token) {
+      state.pushTokens[senderId] = token;
+    } else {
+      delete state.pushTokens[senderId];
+    }
+    return {
+      stateChanged: true,
+      reply: { type: 'push_token_saved', token },
     };
-    state.latestIntimate = evt;
-    awardLovePoints(state.nest, 2, now);
+  }
+
+  if (msg.type === 'diary_add') {
+    if (!state.diary) state.diary = [];
+    const title = (msg.title ?? '').trim().slice(0, 50);
+    const content = (msg.content ?? '').trim().slice(0, 1000);
+    if (!title && !content) return { stateChanged: false };
+    const photoBase64 = msg.photoBase64 && msg.photoBase64.length <= 480_000 ? msg.photoBase64 : undefined;
+    const entry = {
+      id: `d_${now}_${Math.random().toString(36).slice(2, 6)}`,
+      authorId: senderId,
+      authorName: senderName,
+      date: (msg.date || new Date(now).toISOString().slice(0, 10)).slice(0, 20),
+      mood: (msg.mood || '开心').slice(0, 20),
+      title: title || '今天的记录',
+      content,
+      photoBase64,
+      createdAt: now,
+    };
+    state.diary.unshift(entry);
+    if (state.diary.length > 60) state.diary = state.diary.slice(0, 60);
+    awardLovePoints(state.nest, 5, now);
     return {
       stateChanged: true,
       broadcast: {
-        type: 'intimate_received',
-        event: evt,
+        type: 'diary_updated',
+        diary: state.diary,
         lovePoints: state.nest.lovePoints,
-        dailyLoveEarned: state.nest.dailyLoveEarned ?? 0,
+      },
+      pushNotify: {
+        excludeUserId: senderId,
+        title: `${senderName} 写了一篇新恋爱日记`,
+        content: `${entry.title}：${entry.content.slice(0, 50)}`,
+      },
+    };
+  }
+
+  if (msg.type === 'diary_delete') {
+    if (!state.diary) state.diary = [];
+    state.diary = state.diary.filter((d) => d.id !== msg.id);
+    return {
+      stateChanged: true,
+      broadcast: { type: 'diary_updated', diary: state.diary },
+    };
+  }
+
+  if (msg.type === 'touch_vibe') {
+    const durationMs = Math.max(40, Math.min(800, Math.round(msg.durationMs || 120)));
+    const intensity = Math.max(1, Math.min(255, Math.round(msg.intensity || 180)));
+    return {
+      stateChanged: false,
+      broadcast: {
+        type: 'touch_vibe_received',
+        senderId,
+        senderName,
+        intensity,
+        durationMs,
+        timestamp: now,
       },
     };
   }

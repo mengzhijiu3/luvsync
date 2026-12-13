@@ -263,46 +263,6 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       ).whenComplete(() => _showingDialog = false);
     }
 
-    final intimate = widget.service.latestIntimateEvent;
-    if (intimate != null && !_showingDialog) {
-      _showingDialog = true;
-      widget.service.clearLatestIntimate();
-      showDialog(
-        context: context,
-        barrierDismissible: false,
-        builder: (ctx) => AlertDialog(
-          backgroundColor: LuvColors.obsidian,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
-          title: Row(
-            children: [
-              const VectorIcon('flame', size: 22, color: Colors.white, fallback: Icons.local_fire_department),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  '${intimate.senderName} · ${intimate.title}',
-                  style: LuvText.sectionTitleWhite,
-                ),
-              ),
-            ],
-          ),
-          content: Text(
-            '${intimate.detail}${intimate.deadlineSec != null ? '\n\n倒计时：${intimate.deadlineSec} 秒内完成，否则接受惩罚！' : ''}',
-            style: const TextStyle(color: Colors.white, fontSize: 15, height: 1.5),
-          ),
-          actions: [
-            FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: LuvColors.velvetRose),
-              onPressed: () {
-                Navigator.pop(ctx);
-                widget.service.sendPoke('heartbeat', message: '收到！马上执行~');
-              },
-              child: const Text('收到，马上执行', style: LuvText.labelBoldWhite),
-            ),
-          ],
-        ),
-      ).whenComplete(() => _showingDialog = false);
-    }
-
     final err = widget.service.lastError;
     if (err != null) {
       ScaffoldMessenger.of(context).showSnackBar(
