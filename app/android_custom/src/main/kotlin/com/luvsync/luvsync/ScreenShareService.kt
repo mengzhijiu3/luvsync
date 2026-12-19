@@ -53,7 +53,13 @@ class ScreenShareService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
+            val notifyFlutter = intent.getBooleanExtra(EXTRA_FROM_NOTIFICATION, false)
             stopCapture()
+            if (notifyFlutter) {
+                mainHandler.post {
+                    onStoppedBySystem?.invoke()
+                }
+            }
             stopSelf()
             return START_NOT_STICKY
         }
@@ -106,6 +112,7 @@ class ScreenShareService : Service() {
 
         val stopIntent = Intent(this, ScreenShareService::class.java).apply {
             action = ACTION_STOP
+            putExtra(EXTRA_FROM_NOTIFICATION, true)
         }
         val pendingStop = PendingIntent.getService(
             this,
@@ -279,6 +286,7 @@ class ScreenShareService : Service() {
         const val EXTRA_RESULT_CODE = "resultCode"
         const val EXTRA_RESULT_DATA = "resultData"
         const val ACTION_STOP = "com.luvsync.luvsync.ACTION_STOP_SCREEN_SHARE"
+        const val EXTRA_FROM_NOTIFICATION = "fromNotification"
 
         var onFrameCaptured: ((String, Int, Int) -> Unit)? = null
         var onStoppedBySystem: (() -> Unit)? = null

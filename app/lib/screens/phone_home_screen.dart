@@ -541,6 +541,53 @@ class _PhoneHomeScreenState extends State<PhoneHomeScreen> {
         // 2. 小手机桌面主体
         Column(
           children: [
+            if (s.isSharingMyScreen)
+              Container(
+                margin: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                decoration: BoxDecoration(
+                  color: LuvColors.obsidian,
+                  borderRadius: BorderRadius.circular(20),
+                  boxShadow: [
+                    BoxShadow(
+                      color: LuvColors.velvetRose.withValues(alpha: 0.28),
+                      blurRadius: 12,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
+                ),
+                child: Row(
+                  children: [
+                    const VectorIcon('cast',
+                        size: 16,
+                        color: LuvColors.velvetRose,
+                        fallback: Icons.cast_connected),
+                    const SizedBox(width: 8),
+                    const Expanded(
+                      child: Text(
+                        '正在共享你的屏幕',
+                        style: LuvText.labelBoldWhite,
+                      ),
+                    ),
+                    GestureDetector(
+                      onTap: s.stopScreenShare,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 14, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: LuvColors.velvetRose,
+                          borderRadius: BorderRadius.circular(99),
+                        ),
+                        child: const Text(
+                          '结束共享',
+                          style: LuvText.labelBoldWhite,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             Expanded(
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(18, 20, 18, 18),
@@ -2114,25 +2161,95 @@ class _PhoneHomeScreenState extends State<PhoneHomeScreen> {
                 ],
               ),
               const SizedBox(height: 10),
-              if (s.screenShareSession?.active == true &&
+              if (s.isSharingMyScreen)
+                Container(
+                  padding: const EdgeInsets.all(13),
+                  decoration: BoxDecoration(
+                    color: LuvColors.champagneBlush,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: LuvColors.velvetRose.withValues(alpha: 0.4),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      const VectorIcon('cast',
+                          size: 18,
+                          color: LuvColors.velvetRose,
+                          fallback: Icons.cast_connected),
+                      const SizedBox(width: 8),
+                      const Expanded(
+                        child: Text(
+                          '正在共享你的屏幕',
+                          style: LuvText.labelBold,
+                        ),
+                      ),
+                      GestureDetector(
+                        onTap: () async {
+                          await s.stopScreenShare();
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                backgroundColor: LuvColors.obsidian,
+                                content: Text('已停止共享屏幕',
+                                    style: LuvText.labelBoldWhite),
+                              ),
+                            );
+                          }
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 14, vertical: 8),
+                          decoration: BoxDecoration(
+                            color: LuvColors.obsidian,
+                            borderRadius: BorderRadius.circular(99),
+                          ),
+                          child: const Text('结束被观看',
+                              style: LuvText.labelBoldWhite),
+                        ),
+                      ),
+                    ],
+                  ),
+                )
+              else if (s.screenShareSession?.active == true &&
                   s.screenShareSession?.viewerId == s.userId)
-                GestureDetector(
-                  onTap: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => ScreenViewerScreen(service: s),
+                Row(
+                  children: [
+                    Expanded(
+                      child: GestureDetector(
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => ScreenViewerScreen(service: s),
+                          ),
+                        ),
+                        child: Container(
+                          height: 46,
+                          decoration: BoxDecoration(
+                            color: LuvColors.velvetRose,
+                            borderRadius: BorderRadius.circular(23),
+                          ),
+                          alignment: Alignment.center,
+                          child: const Text('进入同步看屏幕',
+                              style: LuvText.labelBoldWhite),
+                        ),
+                      ),
                     ),
-                  ),
-                  child: Container(
-                    height: 46,
-                    decoration: BoxDecoration(
-                      color: LuvColors.velvetRose,
-                      borderRadius: BorderRadius.circular(23),
+                    const SizedBox(width: 10),
+                    GestureDetector(
+                      onTap: s.stopScreenShare,
+                      child: Container(
+                        height: 46,
+                        padding: const EdgeInsets.symmetric(horizontal: 18),
+                        decoration: BoxDecoration(
+                          color: LuvColors.warmLinen,
+                          borderRadius: BorderRadius.circular(23),
+                        ),
+                        alignment: Alignment.center,
+                        child: const Text('结束', style: LuvText.labelBold),
+                      ),
                     ),
-                    alignment: Alignment.center,
-                    child:
-                        const Text('进入同步看屏幕', style: LuvText.labelBoldWhite),
-                  ),
+                  ],
                 )
               else
                 GestureDetector(
