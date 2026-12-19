@@ -49,185 +49,242 @@ class _DrawScreenState extends State<DrawScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(18, 22, 18, 114),
-      children: [
-        // 顶部温柔标题栏
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: Row(
-            children: [
-              const VectorIcon('palette', size: 22, color: LuvColors.velvetRose, fallback: Icons.brush),
-              const SizedBox(width: 10),
-              const Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('双人涂鸦画板', style: LuvText.sectionTitle),
-                    Text('画下的每一笔都会同步给 Ta', style: LuvText.editorialLight),
-                  ],
-                ),
-              ),
-              GestureDetector(
-                onTap: widget.service.undoStroke,
-                child: Container(
-                  width: 38,
-                  height: 38,
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: LuvColors.softBorder),
-                  ),
-                  alignment: Alignment.center,
-                  child: const VectorIcon('undo-2', size: 17, color: Colors.black, fallback: Icons.undo),
-                ),
-              ),
-              const SizedBox(width: 8),
-              GestureDetector(
-                onTap: widget.service.clearStrokes,
-                child: Container(
-                  width: 38,
-                  height: 38,
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: LuvColors.softBorder),
-                  ),
-                  alignment: Alignment.center,
-                  child: const VectorIcon('trash-2', size: 17, color: Colors.black, fallback: Icons.delete_outline),
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 14),
-
-        // 奶油芝士小纸条画题
-        GestureDetector(
-          onTap: () => setState(() => _promptIndex = (_promptIndex + 1) % _prompts.length),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            decoration: BoxDecoration(
-              color: LuvColors.butterCream,
-              borderRadius: BorderRadius.circular(22),
-            ),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(18, 10, 18, 18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // 顶部温柔标题栏
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
             child: Row(
               children: [
-                const VectorIcon('sparkles', size: 16, color: LuvColors.velvetRose, fallback: Icons.auto_awesome),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    '今天画什么：${_prompts[_promptIndex]}',
-                    style: LuvText.labelBold,
+                const VectorIcon('palette',
+                    size: 22, color: LuvColors.velvetRose, fallback: Icons.brush),
+                const SizedBox(width: 10),
+                const Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('双人涂鸦画板', style: LuvText.sectionTitle),
+                      Text('画下的每一笔都会同步给 Ta', style: LuvText.editorialLight),
+                    ],
                   ),
                 ),
-                const StickerTag(text: '换一个', color: Colors.white),
+                GestureDetector(
+                  onTap: widget.service.undoStroke,
+                  child: Container(
+                    width: 38,
+                    height: 38,
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: LuvColors.softBorder),
+                    ),
+                    alignment: Alignment.center,
+                    child: const VectorIcon('undo-2',
+                        size: 17, color: Colors.black, fallback: Icons.undo),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                GestureDetector(
+                  onTap: widget.service.clearStrokes,
+                  child: Container(
+                    width: 38,
+                    height: 38,
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: LuvColors.softBorder),
+                    ),
+                    alignment: Alignment.center,
+                    child: const VectorIcon('trash-2',
+                        size: 17,
+                        color: Colors.black,
+                        fallback: Icons.delete_outline),
+                  ),
+                ),
               ],
             ),
           ),
-        ),
-        const SizedBox(height: 14),
+          const SizedBox(height: 12),
 
-        // 蜡笔调色盘
-        AtelierCard(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-          child: Row(
-            children: [
-              ..._palette.map((c) {
-                final selected = _selectedColor == c;
-                return GestureDetector(
-                  onTap: () => setState(() => _selectedColor = c),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 160),
-                    margin: const EdgeInsets.only(right: 9),
-                    width: selected ? 29 : 23,
-                    height: selected ? 29 : 23,
-                    decoration: BoxDecoration(
-                      color: c,
-                      shape: BoxShape.circle,
-                      border: selected
-                          ? Border.all(color: LuvColors.champagneBlush, width: 3.5)
-                          : Border.all(color: Colors.white, width: 1.5),
-                    ),
-                  ),
-                );
-              }),
-              const Spacer(),
-              ..._widths.map((w) {
-                final selected = _strokeWidth == w.$1;
-                return GestureDetector(
-                  onTap: () => setState(() => _strokeWidth = w.$1),
-                  child: Container(
-                    margin: const EdgeInsets.only(left: 5),
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: selected ? LuvColors.obsidian : LuvColors.silkCream,
-                      borderRadius: BorderRadius.circular(99),
-                    ),
+          // 奶油芝士小纸条画题
+          GestureDetector(
+            onTap: () =>
+                setState(() => _promptIndex = (_promptIndex + 1) % _prompts.length),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+              decoration: BoxDecoration(
+                color: LuvColors.butterCream,
+                borderRadius: BorderRadius.circular(22),
+              ),
+              child: Row(
+                children: [
+                  const VectorIcon('sparkles',
+                      size: 16,
+                      color: LuvColors.velvetRose,
+                      fallback: Icons.auto_awesome),
+                  const SizedBox(width: 8),
+                  Expanded(
                     child: Text(
-                      w.$2,
-                      style: selected ? LuvText.labelBoldWhite : LuvText.labelBold,
+                      '今天画什么：${_prompts[_promptIndex]}',
+                      style: LuvText.labelBold,
                     ),
                   ),
-                );
-              }),
-            ],
-          ),
-        ),
-        const SizedBox(height: 14),
-
-        // 拍立得画纸
-        PolaroidFrame(
-          caption: '轻轻滑动画纸，把小涂鸦留在彼此心里',
-          child: Container(
-            height: 410,
-            width: double.infinity,
-            color: const Color(0xFFFFFDF9),
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                return GestureDetector(
-                  onPanStart: (details) {
-                    final p = DrawPoint(
-                      (details.localPosition.dx / constraints.maxWidth).clamp(0.0, 1.0),
-                      (details.localPosition.dy / constraints.maxHeight).clamp(0.0, 1.0),
-                    );
-                    setState(() => _currentPoints = [p]);
-                  },
-                  onPanUpdate: (details) {
-                    final p = DrawPoint(
-                      (details.localPosition.dx / constraints.maxWidth).clamp(0.0, 1.0),
-                      (details.localPosition.dy / constraints.maxHeight).clamp(0.0, 1.0),
-                    );
-                    setState(() => _currentPoints = [..._currentPoints, p]);
-                  },
-                  onPanEnd: (_) {
-                    if (_currentPoints.isNotEmpty) {
-                      final stroke = DrawStroke(
-                        id: '${DateTime.now().millisecondsSinceEpoch}_${widget.service.userId}',
-                        userId: widget.service.userId,
-                        color: _colorToHex(_selectedColor),
-                        width: _strokeWidth,
-                        points: _currentPoints,
-                      );
-                      widget.service.sendStroke(stroke);
-                    }
-                    setState(() => _currentPoints = []);
-                  },
-                  child: CustomPaint(
-                    size: Size(constraints.maxWidth, constraints.maxHeight),
-                    painter: _BoardPainter(
-                      strokes: widget.service.strokes,
-                      activePoints: _currentPoints,
-                      activeColor: _selectedColor,
-                      activeWidth: _strokeWidth,
-                    ),
-                  ),
-                );
-              },
+                  const StickerTag(text: '换一个', color: Colors.white),
+                ],
+              ),
             ),
           ),
-        ),
-      ],
+          const SizedBox(height: 12),
+
+          // 蜡笔调色盘
+          AtelierCard(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            child: Row(
+              children: [
+                ..._palette.map((c) {
+                  final selected = _selectedColor == c;
+                  return GestureDetector(
+                    onTap: () => setState(() => _selectedColor = c),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 160),
+                      margin: const EdgeInsets.only(right: 9),
+                      width: selected ? 29 : 23,
+                      height: selected ? 29 : 23,
+                      decoration: BoxDecoration(
+                        color: c,
+                        shape: BoxShape.circle,
+                        border: selected
+                            ? Border.all(
+                                color: LuvColors.champagneBlush, width: 3.5)
+                            : Border.all(color: Colors.white, width: 1.5),
+                      ),
+                    ),
+                  );
+                }),
+                const Spacer(),
+                ..._widths.map((w) {
+                  final selected = _strokeWidth == w.$1;
+                  return GestureDetector(
+                    onTap: () => setState(() => _strokeWidth = w.$1),
+                    child: Container(
+                      margin: const EdgeInsets.only(left: 5),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 6),
+                      decoration: BoxDecoration(
+                        color:
+                            selected ? LuvColors.obsidian : LuvColors.silkCream,
+                        borderRadius: BorderRadius.circular(99),
+                      ),
+                      child: Text(
+                        w.$2,
+                        style: selected
+                            ? LuvText.labelBoldWhite
+                            : LuvText.labelBold,
+                      ),
+                    ),
+                  );
+                }),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+
+          // 拍立得画纸：固定不可滚动 + Listener 直接接管触摸，上下左右都能丝滑画线
+          Expanded(
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(8, 8, 8, 12),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: LuvColors.softBorder, width: 1),
+                boxShadow: [
+                  BoxShadow(
+                    color: const Color(0xFF7A5A4E).withValues(alpha: 0.08),
+                    blurRadius: 14,
+                    offset: const Offset(0, 6),
+                  ),
+                ],
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(14),
+                      child: Container(
+                        color: const Color(0xFFFFFDF9),
+                        child: LayoutBuilder(
+                          builder: (context, constraints) {
+                            DrawPoint toPoint(Offset pos) => DrawPoint(
+                                  (pos.dx / constraints.maxWidth)
+                                      .clamp(0.0, 1.0),
+                                  (pos.dy / constraints.maxHeight)
+                                      .clamp(0.0, 1.0),
+                                );
+                            void finishStroke() {
+                              if (_currentPoints.isNotEmpty) {
+                                final stroke = DrawStroke(
+                                  id: '${DateTime.now().millisecondsSinceEpoch}_${widget.service.userId}',
+                                  userId: widget.service.userId,
+                                  color: _colorToHex(_selectedColor),
+                                  width: _strokeWidth,
+                                  points: _currentPoints,
+                                );
+                                widget.service.sendStroke(stroke);
+                              }
+                              setState(() => _currentPoints = []);
+                            }
+
+                            return Listener(
+                              behavior: HitTestBehavior.opaque,
+                              onPointerDown: (event) {
+                                setState(() =>
+                                    _currentPoints = [toPoint(event.localPosition)]);
+                              },
+                              onPointerMove: (event) {
+                                final next = toPoint(event.localPosition);
+                                if (_currentPoints.isNotEmpty) {
+                                  final last = _currentPoints.last;
+                                  final dx = next.x - last.x;
+                                  final dy = next.y - last.y;
+                                  if (dx * dx + dy * dy < 0.000004) return;
+                                }
+                                setState(() =>
+                                    _currentPoints = [..._currentPoints, next]);
+                              },
+                              onPointerUp: (_) => finishStroke(),
+                              onPointerCancel: (_) => finishStroke(),
+                              child: CustomPaint(
+                                size: Size(
+                                    constraints.maxWidth, constraints.maxHeight),
+                                painter: _BoardPainter(
+                                  strokes: widget.service.strokes,
+                                  activePoints: _currentPoints,
+                                  activeColor: _selectedColor,
+                                  activeWidth: _strokeWidth,
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    '轻轻滑动画纸，上下左右都能流畅画画',
+                    textAlign: TextAlign.center,
+                    style: LuvText.editorialLight,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

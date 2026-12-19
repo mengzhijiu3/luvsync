@@ -67,6 +67,22 @@ class NativeBridge {
     } catch (_) {}
   }
 
+  /// 安卓 13+ 请求运行时通知权限，确保后台震动弹窗与前台保活栏可见
+  static Future<void> requestNotificationPermission() async {
+    if (!Platform.isAndroid) return;
+    try {
+      await _channel.invokeMethod('requestNotificationPermission');
+    } catch (_) {}
+  }
+
+  /// 打开系统应用详情页（方便开启「自启动 / 后台无限制运行」）
+  static Future<void> openAppSettings() async {
+    if (!Platform.isAndroid) return;
+    try {
+      await _channel.invokeMethod('openAppSettings');
+    } catch (_) {}
+  }
+
   /// 检测屏幕是否真正点亮且已解锁
   static Future<bool> isScreenOn() async {
     if (!Platform.isAndroid) return true;

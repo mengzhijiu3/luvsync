@@ -39,7 +39,8 @@ class KeepAliveService : Service() {
                 "LuvSync::KeepAliveWakeLock"
             ).apply {
                 setReferenceCounted(false)
-                acquire()
+                // 使用带超时的唤醒锁（12 小时），降低被安卓省电策略强杀的概率
+                acquire(12 * 60 * 60 * 1000L)
             }
         } catch (_: Exception) {}
     }
@@ -92,15 +93,17 @@ class KeepAliveService : Service() {
             .setOngoing(true)
             .build()
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(
-                NOTIFICATION_ID,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-            )
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
-        }
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(
+                    NOTIFICATION_ID,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+                )
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
+        } catch (_: Exception) {}
     }
 
     override fun onDestroy() {

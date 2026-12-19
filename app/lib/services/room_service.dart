@@ -152,6 +152,7 @@ class RoomService extends ChangeNotifier {
   Timer? _reconnectTimer;
   Timer? _statusReportTimer;
   bool _manualDisconnect = false;
+  int _lastPongAt = 0;
 
   final Battery _battery = Battery();
   final Connectivity _connectivity = Connectivity();
@@ -277,7 +278,8 @@ class RoomService extends ChangeNotifier {
     lastError = null;
     notifyListeners();
 
-    // 启动 Android 前台保活服务，降低切后台/锁屏断连概率
+    // 启动 Android 前台保活服务，并请求运行时通知权限（Android 13+ 必须）
+    NativeBridge.requestNotificationPermission();
     NativeBridge.startKeepAlive();
 
     try {
@@ -308,8 +310,14 @@ class RoomService extends ChangeNotifier {
         },
       );
 
+      _lastPongAt = DateTime.now().millisecondsSinceEpoch;
       _heartbeatTimer?.cancel();
       _heartbeatTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+        final now = DateTime.now().millisecondsSinceEpoch;
+        if (_lastPongAt > 0 && now - _lastPongAt > 40000) {
+          _handleDisconnect('连接心跳超时，正在重连');
+          return;
+        }
         send({'type': 'ping'});
       });
 
@@ -375,11 +383,14 @@ class RoomService extends ChangeNotifier {
   }
 
   void _onMessage(dynamic raw) {
+    _lastPongAt = DateTime.now().millisecondsSinceEpoch;
     try {
       final msg = jsonDecode(raw.toString()) as Map<String, dynamic>;
       final type = msg['type'] as String? ?? '';
 
       switch (type) {
+        case 'pong':
+          return;
         case 'init':
           _applyInitState(msg['state'] as Map<String, dynamic>);
           break;
