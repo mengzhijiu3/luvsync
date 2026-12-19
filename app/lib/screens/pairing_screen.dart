@@ -160,7 +160,11 @@ class _PairingScreenState extends State<PairingScreen> {
                       ),
                     ),
                     child: CustomPaint(
-                      painter: PolkaDotPainter(preset.dotColor),
+                      painter: PolkaDotPainter(
+                        preset.dotColor,
+                        bloomA: preset.id == 'cocoa' ? const Color(0xFF7D5465) : Colors.white,
+                        bloomB: preset.id == 'cocoa' ? const Color(0xFF534561) : preset.accent.withValues(alpha: 0.35),
+                      ),
                     ),
                   ),
           ),
@@ -188,71 +192,92 @@ class _PairingScreenState extends State<PairingScreen> {
                       ),
                     ),
                   ),
-                // 可爱手账风欢迎拍立得头图
-          PolaroidFrame(
-            angle: -0.015,
-            caption: '两个人的秘密小角落 · 传纸条 / 摸猫猫 / 一起画画',
-            child: Stack(
-              children: [
-                SizedBox(
-                  height: 200,
-                  width: double.infinity,
-                  child: CachedNetworkImage(
-                    imageUrl: _heroPhoto,
-                    fit: BoxFit.cover,
-                    placeholder: (_, __) => Container(color: LuvColors.champagneBlush),
-                    errorWidget: (_, __, ___) => Container(color: LuvColors.champagneBlush),
-                  ),
-                ),
-                Positioned.fill(
-                  child: Container(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [
-                          Colors.black.withValues(alpha: 0.08),
-                          Colors.black.withValues(alpha: 0.58),
+                // 可爱手账风欢迎拍立得头图（顶部带半透明和纸胶带）
+                Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    PolaroidFrame(
+                      angle: -0.012,
+                      caption: '猫猫狐狐的小角落 · 传纸条 / 摸猫猫 / 一起画画',
+                      child: Stack(
+                        children: [
+                          SizedBox(
+                            height: 206,
+                            width: double.infinity,
+                            child: CachedNetworkImage(
+                              imageUrl: _heroPhoto,
+                              fit: BoxFit.cover,
+                              placeholder: (_, __) => Container(color: LuvColors.champagneBlush),
+                              errorWidget: (_, __, ___) => Container(color: LuvColors.champagneBlush),
+                            ),
+                          ),
+                          Positioned.fill(
+                            child: Container(
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  begin: Alignment.topCenter,
+                                  end: Alignment.bottomCenter,
+                                  colors: [
+                                    Colors.black.withValues(alpha: 0.04),
+                                    Colors.black.withValues(alpha: 0.56),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                          Positioned(
+                            left: 14,
+                            top: 14,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.9),
+                                borderRadius: BorderRadius.circular(99),
+                                border: Border.all(color: Colors.white, width: 1),
+                              ),
+                              child: const Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  VectorIcon('heart', size: 12, color: LuvColors.velvetRose, fallback: Icons.favorite),
+                                  SizedBox(width: 4),
+                                  Text('欢迎回家', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Colors.black)),
+                                ],
+                              ),
+                            ),
+                          ),
+                          const Positioned(
+                            left: 18,
+                            right: 18,
+                            bottom: 16,
+                            child: Text('猫猫狐狐的小窝', style: LuvText.displayWhite),
+                          ),
                         ],
                       ),
                     ),
-                  ),
-                ),
-                Positioned(
-                  left: 16,
-                  top: 14,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                    decoration: BoxDecoration(
-                      color: LuvColors.butterCream,
-                      borderRadius: BorderRadius.circular(99),
+                    Positioned(
+                      top: -10,
+                      left: 0,
+                      right: 0,
+                      child: Center(
+                        child: Transform.rotate(
+                          angle: -0.04,
+                          child: Container(
+                            width: 78,
+                            height: 20,
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFFFD8DE).withValues(alpha: 0.78),
+                              borderRadius: BorderRadius.circular(3),
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.55),
+                                width: 0.8,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
                     ),
-                    child: const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        VectorIcon('heart', size: 12, color: LuvColors.velvetRose, fallback: Icons.favorite),
-                        SizedBox(width: 4),
-                        Text('欢迎回家', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Colors.black)),
-                      ],
-                    ),
-                  ),
+                  ],
                 ),
-                const Positioned(
-                  left: 18,
-                  right: 18,
-                  bottom: 16,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('猫猫狐狐的小窝', style: LuvText.displayWhite),
-                      SizedBox(height: 4),
-                      Text('只有你们俩能推门进来的小家', style: LuvText.editorialLightWhite),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
           const SizedBox(height: 22),
 
           AtelierCard(

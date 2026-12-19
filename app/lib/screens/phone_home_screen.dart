@@ -383,7 +383,15 @@ class _PhoneHomeScreenState extends State<PhoneHomeScreen> {
                               child: ClipRRect(
                                 borderRadius: BorderRadius.circular(18),
                                 child: CustomPaint(
-                                  painter: PolkaDotPainter(p.dotColor),
+                                  painter: PolkaDotPainter(
+                                    p.dotColor,
+                                    bloomA: p.id == 'cocoa'
+                                        ? const Color(0xFF7D5465)
+                                        : Colors.white,
+                                    bloomB: p.id == 'cocoa'
+                                        ? const Color(0xFF534561)
+                                        : p.accent.withValues(alpha: 0.35),
+                                  ),
                                   child: Center(
                                     child: selected
                                         ? Container(
@@ -510,7 +518,15 @@ class _PhoneHomeScreenState extends State<PhoneHomeScreen> {
                     ),
                   ),
                   child: CustomPaint(
-                    painter: PolkaDotPainter(preset.dotColor),
+                    painter: PolkaDotPainter(
+                      preset.dotColor,
+                      bloomA: isDarkWall
+                          ? const Color(0xFF7D5465)
+                          : Colors.white,
+                      bloomB: isDarkWall
+                          ? const Color(0xFF534561)
+                          : preset.accent.withValues(alpha: 0.35),
+                    ),
                   ),
                 ),
         ),
@@ -635,213 +651,263 @@ class _PhoneHomeScreenState extends State<PhoneHomeScreen> {
                   // 小手机双栏桌面小组件（左：纪念日合照，右：最新小纸条 & 心动值）
                   Row(
                     children: [
-                      // 左：拍立得纪念日合照小组件
+                      // 左：拍立得纪念日合照小组件（顶部带半透明和纸胶带）
                       Expanded(
                         flex: 11,
                         child: GestureDetector(
                           onTap: _pickAnniversary,
                           onLongPress: _pickAnniversaryPhoto,
-                          child: Container(
-                            height: 152,
-                            padding: const EdgeInsets.all(6),
-                            decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.96),
-                              borderRadius: BorderRadius.circular(24),
-                              border: Border.all(
-                                  color: LuvColors.softBorder, width: 1.2),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: const Color(0xFF7A5A4E)
-                                      .withValues(alpha: 0.1),
-                                  blurRadius: 14,
-                                  offset: const Offset(0, 6),
+                          child: Stack(
+                            clipBehavior: Clip.none,
+                            children: [
+                              Container(
+                                height: 156,
+                                padding: const EdgeInsets.fromLTRB(6, 6, 6, 6),
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withValues(alpha: 0.96),
+                                  borderRadius: BorderRadius.circular(22),
+                                  border: Border.all(
+                                      color: LuvColors.softBorder, width: 1.1),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: const Color(0xFF7A5A4E)
+                                          .withValues(alpha: 0.10),
+                                      blurRadius: 16,
+                                      offset: const Offset(0, 7),
+                                    ),
+                                  ],
                                 ),
-                              ],
-                            ),
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(18),
-                              child: Stack(
-                                fit: StackFit.expand,
-                                children: [
-                                  annivBytes != null
-                                      ? Image.memory(
-                                          annivBytes,
-                                          fit: BoxFit.cover,
-                                          gaplessPlayback: true,
-                                        )
-                                      : CachedNetworkImage(
-                                          imageUrl: _heroPhoto,
-                                          fit: BoxFit.cover,
-                                          placeholder: (_, __) => Container(
-                                              color: LuvColors.champagneBlush),
-                                          errorWidget: (_, __, ___) =>
-                                              Container(
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(17),
+                                  child: Stack(
+                                    fit: StackFit.expand,
+                                    children: [
+                                      annivBytes != null
+                                          ? Image.memory(
+                                              annivBytes,
+                                              fit: BoxFit.cover,
+                                              gaplessPlayback: true,
+                                            )
+                                          : CachedNetworkImage(
+                                              imageUrl: _heroPhoto,
+                                              fit: BoxFit.cover,
+                                              placeholder: (_, __) => Container(
                                                   color:
                                                       LuvColors.champagneBlush),
-                                        ),
-                                  Container(
-                                    decoration: BoxDecoration(
-                                      gradient: LinearGradient(
-                                        begin: Alignment.topCenter,
-                                        end: Alignment.bottomCenter,
-                                        colors: [
-                                          Colors.black.withValues(alpha: 0.05),
-                                          Colors.black.withValues(alpha: 0.6),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                  Positioned(
-                                    top: 8,
-                                    left: 8,
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 7, vertical: 3),
-                                      decoration: BoxDecoration(
-                                        color: LuvColors.butterCream,
-                                        borderRadius: BorderRadius.circular(99),
-                                      ),
-                                      child: const Text(
-                                        '在一起',
-                                        style: TextStyle(
-                                          fontSize: 10,
-                                          fontWeight: FontWeight.w800,
-                                          color: Colors.black,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                  Positioned(
-                                    left: 10,
-                                    right: 10,
-                                    bottom: 8,
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Row(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.baseline,
-                                          textBaseline: TextBaseline.alphabetic,
-                                          children: [
-                                            Text(
-                                              '$days',
-                                              style: const TextStyle(
-                                                fontSize: 28,
-                                                fontWeight: FontWeight.w800,
-                                                color: Colors.white,
-                                                height: 1.0,
-                                              ),
+                                              errorWidget: (_, __, ___) =>
+                                                  Container(
+                                                      color: LuvColors
+                                                          .champagneBlush),
                                             ),
-                                            const SizedBox(width: 3),
-                                            const Text(
-                                              '天',
-                                              style: TextStyle(
-                                                fontSize: 12,
-                                                fontWeight: FontWeight.w700,
+                                      Container(
+                                        decoration: BoxDecoration(
+                                          gradient: LinearGradient(
+                                            begin: Alignment.topCenter,
+                                            end: Alignment.bottomCenter,
+                                            colors: [
+                                              Colors.black
+                                                  .withValues(alpha: 0.04),
+                                              Colors.black
+                                                  .withValues(alpha: 0.58),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                      Positioned(
+                                        top: 8,
+                                        left: 8,
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 8, vertical: 3),
+                                          decoration: BoxDecoration(
+                                            color: Colors.white
+                                                .withValues(alpha: 0.9),
+                                            borderRadius:
+                                                BorderRadius.circular(99),
+                                          ),
+                                          child: const Text(
+                                            '在一起',
+                                            style: TextStyle(
+                                              fontSize: 10,
+                                              fontWeight: FontWeight.w800,
+                                              color: Colors.black,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                      Positioned(
+                                        left: 10,
+                                        right: 10,
+                                        bottom: 9,
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Row(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.baseline,
+                                              textBaseline:
+                                                  TextBaseline.alphabetic,
+                                              children: [
+                                                Text(
+                                                  '$days',
+                                                  style: const TextStyle(
+                                                    fontSize: 29,
+                                                    fontWeight: FontWeight.w800,
+                                                    color: Colors.white,
+                                                    height: 1.0,
+                                                    letterSpacing: -0.5,
+                                                  ),
+                                                ),
+                                                const SizedBox(width: 3),
+                                                const Text(
+                                                  '天',
+                                                  style: TextStyle(
+                                                    fontSize: 12,
+                                                    fontWeight: FontWeight.w700,
+                                                    color: Colors.white,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              s.anniversaryDate,
+                                              style: const TextStyle(
+                                                fontSize: 10,
+                                                fontWeight: FontWeight.w500,
                                                 color: Colors.white,
                                               ),
                                             ),
                                           ],
                                         ),
-                                        const SizedBox(height: 2),
-                                        Text(
-                                          s.anniversaryDate,
-                                          style: const TextStyle(
-                                            fontSize: 10,
-                                            fontWeight: FontWeight.w500,
-                                            color: Colors.white,
-                                          ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              // 半透明和纸胶带装饰
+                              Positioned(
+                                top: -8,
+                                left: 0,
+                                right: 0,
+                                child: Center(
+                                  child: Transform.rotate(
+                                    angle: -0.04,
+                                    child: Container(
+                                      width: 56,
+                                      height: 16,
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFFFFD8DE)
+                                            .withValues(alpha: 0.80),
+                                        borderRadius: BorderRadius.circular(3),
+                                        border: Border.all(
+                                          color: Colors.white
+                                              .withValues(alpha: 0.55),
+                                          width: 0.7,
                                         ),
-                                      ],
+                                      ),
                                     ),
                                   ),
-                                ],
+                                ),
                               ),
-                            ),
+                            ],
                           ),
                         ),
                       ),
                       const SizedBox(width: 12),
 
-                      // 右：最新纸条小组件（点开进入传纸条）
+                      // 右：手账横线便签小组件（点开进入传纸条）
                       Expanded(
                         flex: 10,
                         child: GestureDetector(
                           onTap: () =>
                               _openMiniApp('桌面小纸条', (_) => _buildNoteApp()),
                           child: Container(
-                            height: 152,
-                            padding: const EdgeInsets.all(12),
+                            height: 156,
                             decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.96),
-                              borderRadius: BorderRadius.circular(24),
+                              color: const Color(0xFFFFFCF7),
+                              borderRadius: BorderRadius.circular(22),
                               border: Border.all(
-                                  color: LuvColors.softBorder, width: 1.2),
+                                  color: LuvColors.softBorder, width: 1.1),
                               boxShadow: [
                                 BoxShadow(
                                   color: const Color(0xFF7A5A4E)
-                                      .withValues(alpha: 0.1),
-                                  blurRadius: 14,
-                                  offset: const Offset(0, 6),
+                                      .withValues(alpha: 0.10),
+                                  blurRadius: 16,
+                                  offset: const Offset(0, 7),
                                 ),
                               ],
                             ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    StickerTag(
-                                      text: '心动 ${s.nest.lovePoints}',
-                                      color: LuvColors.champagneBlush,
-                                    ),
-                                    const Spacer(),
-                                    const VectorIcon('pin',
-                                        size: 13,
-                                        color: LuvColors.velvetRose,
-                                        fallback: Icons.push_pin_outlined),
-                                  ],
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(21),
+                              child: CustomPaint(
+                                painter: const MemoLinesPainter(
+                                  lineColor: Color(0xFFF3E7DC),
                                 ),
-                                const SizedBox(height: 8),
-                                if (widgetBytes != null)
-                                  Expanded(
-                                    child: ClipRRect(
-                                      borderRadius: BorderRadius.circular(12),
-                                      child: Image.memory(
-                                        widgetBytes,
-                                        width: double.infinity,
-                                        fit: BoxFit.cover,
-                                        gaplessPlayback: true,
+                                child: Padding(
+                                  padding: const EdgeInsets.all(12),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          StickerTag(
+                                            text: '心动 ${s.nest.lovePoints}',
+                                            color: LuvColors.champagneBlush,
+                                          ),
+                                          const Spacer(),
+                                          const VectorIcon('pin',
+                                              size: 13,
+                                              color: LuvColors.velvetRose,
+                                              fallback: Icons.push_pin_outlined),
+                                        ],
                                       ),
-                                    ),
-                                  )
-                                else
-                                  Expanded(
-                                    child: Text(
-                                      widgetData?.note ?? '还没有新纸条\n点这里给 Ta 贴一张~',
-                                      maxLines: 4,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontSize: 12.5,
-                                        fontWeight: FontWeight.w500,
-                                        color: Colors.black,
-                                        height: 1.4,
+                                      const SizedBox(height: 8),
+                                      if (widgetBytes != null)
+                                        Expanded(
+                                          child: ClipRRect(
+                                            borderRadius:
+                                                BorderRadius.circular(12),
+                                            child: Image.memory(
+                                              widgetBytes,
+                                              width: double.infinity,
+                                              fit: BoxFit.cover,
+                                              gaplessPlayback: true,
+                                            ),
+                                          ),
+                                        )
+                                      else
+                                        Expanded(
+                                          child: Text(
+                                            widgetData?.note ??
+                                                '还没有新纸条\n点这里给 Ta 贴一张~',
+                                            maxLines: 4,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              fontSize: 12.2,
+                                              fontWeight: FontWeight.w500,
+                                              color: Colors.black,
+                                              height: 1.52,
+                                            ),
+                                          ),
+                                        ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        widgetData != null
+                                            ? '来自 ${widgetData.senderName}'
+                                            : '贴纸条 · 传照片',
+                                        style: const TextStyle(
+                                          fontSize: 10.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: Colors.black,
+                                        ),
                                       ),
-                                    ),
-                                  ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  widgetData != null
-                                      ? '来自 ${widgetData.senderName}'
-                                      : '贴纸条 · 传照片',
-                                  style: const TextStyle(
-                                    fontSize: 10.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: Colors.black,
+                                    ],
                                   ),
                                 ),
-                              ],
+                              ),
                             ),
                           ),
                         ),
@@ -950,14 +1016,14 @@ class _PhoneHomeScreenState extends State<PhoneHomeScreen> {
                             (_) => PlayScreen(service: s, section: 'cinema')),
                       ),
                       _appIcon(
-                        label: '看电量',
+                        label: '查岗',
                         icon: 'battery-charging',
                         fb: Icons.battery_std,
                         bg: const Color(0xFFE3F5EC),
                         iconColor: const Color(0xFF2E855F),
                         labelColor: headerTextColor,
                         onTap: () => _openMiniApp(
-                            '电量与屏幕共享', (_) => _buildCareApp()),
+                            '查岗 · 电量与屏幕', (_) => _buildCareApp()),
                       ),
                       _appIcon(
                         label: '换壁纸',
@@ -984,20 +1050,55 @@ class _PhoneHomeScreenState extends State<PhoneHomeScreen> {
               ),
             ),
 
+            // 2.5 小手机分页指示小圆点（真实桌面细节）
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Container(
+                    width: 14,
+                    height: 5,
+                    decoration: BoxDecoration(
+                      color: isDarkWall
+                          ? Colors.white.withValues(alpha: 0.85)
+                          : const Color(0xFF8B6F65).withValues(alpha: 0.45),
+                      borderRadius: BorderRadius.circular(99),
+                    ),
+                  ),
+                  const SizedBox(width: 5),
+                  Container(
+                    width: 5,
+                    height: 5,
+                    decoration: BoxDecoration(
+                      color: isDarkWall
+                          ? Colors.white.withValues(alpha: 0.3)
+                          : const Color(0xFF8B6F65).withValues(alpha: 0.2),
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
             // 3. 底部毛玻璃圆角 Dock 栏（小手机灵魂）
             Padding(
-              padding: const EdgeInsets.fromLTRB(22, 2, 22, 18),
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 18),
               child: Container(
                 height: 76,
                 padding: const EdgeInsets.symmetric(horizontal: 14),
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.88),
-                  borderRadius: BorderRadius.circular(30),
+                  color: isDarkWall
+                      ? Colors.white.withValues(alpha: 0.20)
+                      : Colors.white.withValues(alpha: 0.78),
+                  borderRadius: BorderRadius.circular(28),
                   border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.9), width: 1.4),
+                    color: Colors.white.withValues(alpha: isDarkWall ? 0.35 : 0.92),
+                    width: 1.2,
+                  ),
                   boxShadow: [
                     BoxShadow(
-                      color: const Color(0xFF7A5A4E).withValues(alpha: 0.16),
+                      color: const Color(0xFF6B4F45).withValues(alpha: 0.14),
                       blurRadius: 24,
                       offset: const Offset(0, 10),
                     ),
@@ -1065,20 +1166,32 @@ class _PhoneHomeScreenState extends State<PhoneHomeScreen> {
             width: 58,
             height: 58,
             decoration: BoxDecoration(
-              color: bg,
-              borderRadius: BorderRadius.circular(20),
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  Color.lerp(bg, Colors.white, 0.36)!,
+                  bg,
+                ],
+              ),
+              borderRadius: BorderRadius.circular(19),
               border: Border.all(
-                  color: Colors.white.withValues(alpha: 0.85), width: 1.4),
+                  color: Colors.white.withValues(alpha: 0.82), width: 1.2),
               boxShadow: [
                 BoxShadow(
-                  color: const Color(0xFF7A5A4E).withValues(alpha: 0.12),
-                  blurRadius: 10,
+                  color: iconColor.withValues(alpha: 0.14),
+                  blurRadius: 12,
                   offset: const Offset(0, 5),
+                ),
+                BoxShadow(
+                  color: const Color(0xFF6B4F45).withValues(alpha: 0.06),
+                  blurRadius: 4,
+                  offset: const Offset(0, 2),
                 ),
               ],
             ),
             alignment: Alignment.center,
-            child: VectorIcon(icon, size: 25, color: iconColor, fallback: fb),
+            child: VectorIcon(icon, size: 24, color: iconColor, fallback: fb),
           ),
           const SizedBox(height: 6),
           Text(
@@ -1928,7 +2041,7 @@ class _PhoneHomeScreenState extends State<PhoneHomeScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('Ta 的电量与屏幕', style: LuvText.sectionTitle),
+              const Text('查岗 · 电量与屏幕', style: LuvText.sectionTitle),
               const SizedBox(height: 4),
               const Text('需对方点同意后才会显示，随时可以关闭', style: LuvText.editorialLight),
               const SizedBox(height: 14),
@@ -1977,7 +2090,7 @@ class _PhoneHomeScreenState extends State<PhoneHomeScreen> {
                           borderRadius: BorderRadius.circular(23),
                         ),
                         alignment: Alignment.center,
-                        child: const Text('看看 Ta 电量',
+                        child: const Text('查岗看电量',
                             style: LuvText.labelBoldWhite),
                       ),
                     ),

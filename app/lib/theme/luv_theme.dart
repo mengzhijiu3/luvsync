@@ -317,20 +317,45 @@ class PolaroidFrame extends StatelessWidget {
   }
 }
 
-/// 轻柔波点底纹（让纯色壁纸像可爱手机壳/手账贴纸一样有层次）
+/// 轻柔波点与微光底纹（让纯色壁纸像真实日系/韩系手机桌面一样有通透层次）
 class PolkaDotPainter extends CustomPainter {
   final Color dotColor;
-  const PolkaDotPainter(this.dotColor);
+  final Color? bloomA;
+  final Color? bloomB;
+  const PolkaDotPainter(this.dotColor, {this.bloomA, this.bloomB});
 
   @override
   void paint(Canvas canvas, Size size) {
-    final paint = Paint()..color = dotColor.withValues(alpha: 0.38);
-    const gap = 30.0;
+    // 1. 顶部与角落的柔和光晕，消除平面死板感
+    if (bloomA != null) {
+      final p1 = Paint()
+        ..shader = RadialGradient(
+          colors: [bloomA!.withValues(alpha: 0.42), bloomA!.withValues(alpha: 0)],
+        ).createShader(Rect.fromCircle(
+          center: Offset(size.width * 0.16, size.height * 0.12),
+          radius: size.width * 0.55,
+        ));
+      canvas.drawCircle(Offset(size.width * 0.16, size.height * 0.12), size.width * 0.55, p1);
+    }
+    if (bloomB != null) {
+      final p2 = Paint()
+        ..shader = RadialGradient(
+          colors: [bloomB!.withValues(alpha: 0.36), bloomB!.withValues(alpha: 0)],
+        ).createShader(Rect.fromCircle(
+          center: Offset(size.width * 0.88, size.height * 0.34),
+          radius: size.width * 0.52,
+        ));
+      canvas.drawCircle(Offset(size.width * 0.88, size.height * 0.34), size.width * 0.52, p2);
+    }
+
+    // 2. 极细手账波点肌理
+    final paint = Paint()..color = dotColor.withValues(alpha: 0.30);
+    const gap = 32.0;
     int row = 0;
-    for (double y = 14; y < size.height; y += gap) {
-      final offsetX = row.isEven ? 12.0 : 27.0;
+    for (double y = 16; y < size.height; y += gap) {
+      final offsetX = row.isEven ? 14.0 : 30.0;
       for (double x = offsetX; x < size.width; x += gap) {
-        canvas.drawCircle(Offset(x, y), 2.1, paint);
+        canvas.drawCircle(Offset(x, y), 1.65, paint);
       }
       row++;
     }
@@ -338,5 +363,27 @@ class PolkaDotPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant PolkaDotPainter oldDelegate) =>
-      oldDelegate.dotColor != dotColor;
+      oldDelegate.dotColor != dotColor ||
+      oldDelegate.bloomA != bloomA ||
+      oldDelegate.bloomB != bloomB;
+}
+
+/// 便签横线底纹（让桌面纸条小组件像真实日系手账便签纸）
+class MemoLinesPainter extends CustomPainter {
+  final Color lineColor;
+  const MemoLinesPainter({this.lineColor = const Color(0xFFF3E6DC)});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = lineColor
+      ..strokeWidth = 0.8;
+    for (double y = 20; y < size.height - 6; y += 19) {
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant MemoLinesPainter oldDelegate) =>
+      oldDelegate.lineColor != lineColor;
 }
