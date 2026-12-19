@@ -9,7 +9,8 @@ import '../widgets/vector_icon.dart';
 
 class PlayScreen extends StatefulWidget {
   final RoomService service;
-  const PlayScreen({super.key, required this.service});
+  final String section;
+  const PlayScreen({super.key, required this.service, this.section = 'all'});
 
   @override
   State<PlayScreen> createState() => _PlayScreenState();
@@ -52,7 +53,9 @@ class _PlayScreenState extends State<PlayScreen> {
   void initState() {
     super.initState();
     widget.service.addListener(_onServiceChanged);
-    _loadMedia(_urlCtrl.text, autoPlay: false);
+    if (widget.section == 'all' || widget.section == 'cinema') {
+      _loadMedia(_urlCtrl.text, autoPlay: false);
+    }
   }
 
   @override
@@ -204,6 +207,10 @@ class _PlayScreenState extends State<PlayScreen> {
     final durationSec = initialized ? ctrl.value.duration.inSeconds.clamp(1, 999999) : 1;
     final posSec = initialized ? ctrl.value.position.inSeconds.clamp(0, durationSec) : 0;
 
+    final showGomoku = widget.section == 'all' || widget.section == 'gomoku';
+    final showCinema = widget.section == 'all' || widget.section == 'cinema';
+    final showHeartbeat = widget.section == 'all' || widget.section == 'heartbeat';
+
     return ListView(
       padding: const EdgeInsets.fromLTRB(18, 22, 18, 114),
       children: [
@@ -214,12 +221,30 @@ class _PlayScreenState extends State<PlayScreen> {
             children: [
               const VectorIcon('sparkles', size: 22, color: LuvColors.velvetRose, fallback: Icons.auto_awesome),
               const SizedBox(width: 8),
-              const Expanded(
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('一起玩会儿吧', style: LuvText.sectionTitle),
-                    Text('下盘棋、看段小视频，或者隔空捏捏手', style: LuvText.editorialLight),
+                    Text(
+                      widget.section == 'gomoku'
+                          ? '来一盘五子棋'
+                          : widget.section == 'cinema'
+                              ? '一起看小影院'
+                              : widget.section == 'heartbeat'
+                                  ? '隔空传递心跳'
+                                  : '一起玩会儿吧',
+                      style: LuvText.sectionTitle,
+                    ),
+                    Text(
+                      widget.section == 'gomoku'
+                          ? '黑子白子轮流下，赢一盘小窝 +15 心动'
+                          : widget.section == 'cinema'
+                              ? '粘贴视频或音频直链，两人进度实时同步'
+                              : widget.section == 'heartbeat'
+                                  ? '按住或滑动小心心，对方手机跟着震动'
+                                  : '下盘棋、看段小视频，或者隔空捏捏手',
+                      style: LuvText.editorialLight,
+                    ),
                   ],
                 ),
               ),
@@ -229,6 +254,7 @@ class _PlayScreenState extends State<PlayScreen> {
         ),
         const SizedBox(height: 16),
 
+        if (showGomoku) ...[
         // 1. 双人五子棋（奶油木纹棋盘）
         AtelierCard(
           color: Colors.white,
@@ -309,7 +335,9 @@ class _PlayScreenState extends State<PlayScreen> {
           ),
         ),
         const SizedBox(height: 16),
+        ],
 
+        if (showCinema) ...[
         // 2. 暖可可复古小影院（同步播放音视频）
         AtelierCard(
           color: LuvColors.obsidian,
@@ -526,7 +554,9 @@ class _PlayScreenState extends State<PlayScreen> {
           ),
         ),
         const SizedBox(height: 16),
+        ],
 
+        if (showHeartbeat) ...[
         // 3. 指尖心跳遥控器（蜜桃牛奶暖卡）
         AtelierCard(
           color: LuvColors.champagneBlush,
@@ -624,6 +654,7 @@ class _PlayScreenState extends State<PlayScreen> {
             ],
           ),
         ),
+        ],
       ],
     );
   }

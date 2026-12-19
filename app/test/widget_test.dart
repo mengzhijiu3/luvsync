@@ -51,5 +51,8 @@ void main() {
     );
     expect(service.diary.length, 1);
     expect(service.diary.first.title, '散步');
+
+    await service.setWallpaperPreset('matcha');
+    expect(service.wallpaperPreset, 'matcha');
   });
 }

@@ -1,18 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import 'screens/draw_screen.dart';
-import 'screens/home_screen.dart';
-import 'screens/nest_screen.dart';
 import 'screens/pairing_screen.dart';
-import 'screens/play_screen.dart';
+import 'screens/phone_home_screen.dart';
 import 'services/room_service.dart';
 import 'theme/luv_theme.dart';
 import 'widgets/vector_icon.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  // 全屏沉浸式：隐藏系统状态栏（时间、电量、信号等）
+  // 全屏沉浸式：隐藏系统状态栏，呈现完整可爱小手机界面
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
   runApp(const LuvSyncApp());
 }
@@ -69,7 +66,7 @@ class _LuvSyncAppState extends State<LuvSyncApp> {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'LuvSync',
+      title: '猫猫狐狐的小窝',
       debugShowCheckedModeBanner: false,
       scrollBehavior: const NoScrollbarBehavior(),
       theme: ThemeData(
@@ -121,7 +118,6 @@ class MainShell extends StatefulWidget {
 }
 
 class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
-  int _tabIndex = 0;
   bool _showingDialog = false;
 
   @override
@@ -146,13 +142,13 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   String _pokeTitle(String pattern) {
     switch (pattern) {
       case 'heartbeat':
-        return '发来了「心跳震动」';
+        return '发来了「心跳震震」';
       case 'kiss':
         return '发来了「亲亲连震」';
       case 'hug':
         return '发来了「抱抱长震」';
       case 'sos':
-        return '发来了「紧急呼唤」';
+        return '呼唤你「快看手机」';
       default:
         return '发来了「心动震动」';
     }
@@ -168,11 +164,11 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
         context: context,
         barrierDismissible: false,
         builder: (ctx) => AlertDialog(
-          backgroundColor: Colors.white,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-          title: const Text('手机状态查看申请', style: LuvText.sectionTitle),
+          backgroundColor: LuvColors.silkCream,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+          title: const Text('对方想看看你的电量', style: LuvText.sectionTitle),
           content: Text(
-            '${req.requesterName} 申请查看你当前的手机状态（电量、充电状态、网络类型、亮屏状态），是否同意？\n\n本次授权 60 分钟，随时可一键撤回。',
+            '${req.requesterName} 申请查看你当前的手机状态（电量、充电、网络、亮屏），要同意吗？\n\n本次 60 分钟，随时可关闭。',
             style: LuvText.bodyRegular,
           ),
           actions: [
@@ -184,9 +180,13 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
               child: const Text('暂不同意', style: LuvText.labelBold),
             ),
             FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: LuvColors.obsidian),
+              style: FilledButton.styleFrom(
+                backgroundColor: LuvColors.obsidian,
+                shape: const StadiumBorder(),
+              ),
               onPressed: () {
-                widget.service.respondToStatusRequest(granted: true, durationMinutes: 60);
+                widget.service
+                    .respondToStatusRequest(granted: true, durationMinutes: 60);
                 Navigator.pop(ctx);
               },
               child: const Text('同意 (1小时)', style: LuvText.labelBoldWhite),
@@ -203,11 +203,11 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
         context: context,
         barrierDismissible: false,
         builder: (ctx) => AlertDialog(
-          backgroundColor: Colors.white,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-          title: const Text('屏幕同步共享申请', style: LuvText.sectionTitle),
+          backgroundColor: LuvColors.silkCream,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+          title: const Text('屏幕共享申请', style: LuvText.sectionTitle),
           content: Text(
-            '${screenReq.requesterName} 申请同步观看你当前的手机屏幕，是否同意？\n\n点“同意”后系统会弹出录屏确认框，最长 15 分钟，随时可一键停止。',
+            '${screenReq.requesterName} 想一起看看你的屏幕，同意吗？\n\n点同意后系统会弹出确认框，最长 15 分钟，随时可以停止。',
             style: LuvText.bodyRegular,
           ),
           actions: [
@@ -219,10 +219,14 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
               child: const Text('暂不同意', style: LuvText.labelBold),
             ),
             FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: LuvColors.velvetRose),
+              style: FilledButton.styleFrom(
+                backgroundColor: LuvColors.velvetRose,
+                shape: const StadiumBorder(),
+              ),
               onPressed: () {
                 Navigator.pop(ctx);
-                widget.service.respondToScreenRequest(granted: true, durationMinutes: 15);
+                widget.service
+                    .respondToScreenRequest(granted: true, durationMinutes: 15);
               },
               child: const Text('同意共享', style: LuvText.labelBoldWhite),
             ),
@@ -235,15 +239,19 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     if (poke != null && !_showingDialog) {
       _showingDialog = true;
       widget.service.clearLatestPoke();
-      final msg = poke.message?.isNotEmpty == true ? '\n\n悄悄话：「${poke.message}」' : '';
+      final msg =
+          poke.message?.isNotEmpty == true ? '\n\n悄悄话：「${poke.message}」' : '';
       showDialog(
         context: context,
         builder: (ctx) => AlertDialog(
-          backgroundColor: Colors.white,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
+          backgroundColor: LuvColors.silkCream,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
           title: Row(
             children: [
-              const VectorIcon('heart-pulse', size: 22, color: Colors.black, fallback: Icons.favorite),
+              const VectorIcon('heart-pulse',
+                  size: 22,
+                  color: LuvColors.velvetRose,
+                  fallback: Icons.favorite),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -254,7 +262,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
             ],
           ),
           content: Text(
-            '你的手机刚刚收到专属震动提醒$msg',
+            '你的小手机刚刚收到专属震动提醒$msg',
             style: LuvText.bodyRegular,
           ),
           actions: [
@@ -263,7 +271,10 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
               child: const Text('知道啦', style: LuvText.labelBold),
             ),
             FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: LuvColors.velvetRose),
+              style: FilledButton.styleFrom(
+                backgroundColor: LuvColors.velvetRose,
+                shape: const StadiumBorder(),
+              ),
               onPressed: () {
                 Navigator.pop(ctx);
                 widget.service.sendPoke('kiss', message: '回亲一口~');
@@ -281,7 +292,8 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
         SnackBar(
           backgroundColor: LuvColors.obsidian,
           behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
           content: Text(err, style: LuvText.labelBoldWhite),
           duration: const Duration(seconds: 3),
         ),
@@ -292,93 +304,11 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    final pages = [
-      HomeScreen(service: widget.service),
-      DrawScreen(service: widget.service),
-      NestScreen(service: widget.service),
-      PlayScreen(service: widget.service),
-    ];
-
-    const navItems = [
-      ('heart', '小家', Icons.favorite_border),
-      ('palette', '画板', Icons.brush_outlined),
-      ('home', '猫猫', Icons.home_outlined),
-      ('play-circle', '一起玩', Icons.play_circle_outline),
-    ];
-
     return Scaffold(
       backgroundColor: LuvColors.silkCream,
-      extendBody: true,
       body: ListenableBuilder(
         listenable: widget.service,
-        builder: (context, _) {
-          return IndexedStack(
-            index: _tabIndex,
-            children: pages,
-          );
-        },
-      ),
-      bottomNavigationBar: Padding(
-        padding: const EdgeInsets.fromLTRB(22, 0, 22, 18),
-        child: Container(
-          height: 68,
-          padding: const EdgeInsets.symmetric(horizontal: 6),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(36),
-            border: Border.all(color: LuvColors.softBorder, width: 1.4),
-            boxShadow: [
-              BoxShadow(
-                color: const Color(0xFF7A5A4E).withValues(alpha: 0.14),
-                blurRadius: 24,
-                offset: const Offset(0, 10),
-              ),
-            ],
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-            children: List.generate(navItems.length, (i) {
-              final item = navItems[i];
-              final selected = _tabIndex == i;
-              return Expanded(
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => setState(() => _tabIndex = i),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 220),
-                    curve: Curves.easeOutBack,
-                    margin: const EdgeInsets.symmetric(horizontal: 3, vertical: 7),
-                    decoration: BoxDecoration(
-                      color: selected ? LuvColors.champagneBlush : Colors.transparent,
-                      borderRadius: BorderRadius.circular(28),
-                    ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        VectorIcon(
-                          item.$1,
-                          size: selected ? 21 : 19,
-                          color: selected ? LuvColors.velvetRose : Colors.black.withValues(alpha: 0.55),
-                          fallback: item.$3,
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          item.$2,
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
-                            color: Colors.black,
-                            letterSpacing: 0.2,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              );
-            }),
-          ),
-        ),
+        builder: (context, _) => PhoneHomeScreen(service: widget.service),
       ),
     );
   }

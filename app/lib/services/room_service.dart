@@ -74,16 +74,36 @@ class RoomService extends ChangeNotifier {
   String myPushToken = '';
   int _lastHandledPokeTimestamp = 0;
 
+  // 小手机壁纸（预设名 + 自定义照片 base64）
+  String wallpaperPreset = 'peach';
+  String? wallpaperBase64;
+
   // 防闪屏：解码缓存 & 状态上报去重
   Uint8List? _cachedAnniversaryBytes;
   String? _cachedAnniversarySrc;
   Uint8List? _cachedWidgetPhotoBytes;
   String? _cachedWidgetPhotoSrc;
+  Uint8List? _cachedWallpaperBytes;
+  String? _cachedWallpaperSrc;
   final Map<String, Uint8List> _cachedDiaryPhotoBytes = {};
   String _lastReportedStatusKey = '';
   int _lastReportedStatusAt = 0;
 
   bool get isPaired => serverUrl.isNotEmpty && roomCode.isNotEmpty;
+
+  Uint8List? get wallpaperBytes {
+    final src = wallpaperBase64;
+    if (src == null || src.isEmpty) return null;
+    if (_cachedWallpaperSrc != src) {
+      try {
+        _cachedWallpaperBytes = base64Decode(src);
+        _cachedWallpaperSrc = src;
+      } catch (_) {
+        return null;
+      }
+    }
+    return _cachedWallpaperBytes;
+  }
 
   Uint8List? get anniversaryPhotoBytes {
     final src = anniversaryPhotoBase64;
@@ -155,6 +175,8 @@ class RoomService extends ChangeNotifier {
     myPushToken = prefs.getString('myPushToken') ?? '';
     _lastHandledPokeTimestamp = prefs.getInt('lastHandledPokeTimestamp') ?? 0;
     anniversaryPhotoBase64 = prefs.getString('anniversaryPhotoBase64');
+    wallpaperPreset = prefs.getString('wallpaperPreset') ?? 'peach';
+    wallpaperBase64 = prefs.getString('wallpaperBase64');
     if (serverUrl == 'local://demo') {
       isLocalDemoMode = true;
     }
@@ -1165,6 +1187,25 @@ class RoomService extends ChangeNotifier {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('anniversaryPhotoBase64', base64);
     send({'type': 'anniversary_photo_set', 'photoBase64': base64});
+  }
+
+  Future<void> setWallpaperPreset(String preset) async {
+    wallpaperPreset = preset;
+    wallpaperBase64 = null;
+    _cachedWallpaperBytes = null;
+    _cachedWallpaperSrc = null;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('wallpaperPreset', preset);
+    await prefs.remove('wallpaperBase64');
+  }
+
+  Future<void> setWallpaperPhoto(String base64) async {
+    if (base64.isEmpty) return;
+    wallpaperBase64 = base64;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('wallpaperBase64', base64);
   }
 
   void syncMedia({

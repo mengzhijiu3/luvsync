@@ -136,12 +136,59 @@ class _PairingScreenState extends State<PairingScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final s = widget.service;
+    final preset = findWallpaperPreset(s.wallpaperPreset);
+    final wallBytes = s.wallpaperBytes;
+    final isDarkWall = wallBytes == null && preset.id == 'cocoa';
     return Scaffold(
-      backgroundColor: LuvColors.silkCream,
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 32, 20, 36),
+      backgroundColor: preset.colors.first,
+      body: Stack(
         children: [
-          // 可爱手账风欢迎拍立得头图
+          Positioned.fill(
+            child: wallBytes != null
+                ? Image.memory(
+                    wallBytes,
+                    fit: BoxFit.cover,
+                    gaplessPlayback: true,
+                  )
+                : Container(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: preset.colors,
+                      ),
+                    ),
+                    child: CustomPaint(
+                      painter: PolkaDotPainter(preset.dotColor),
+                    ),
+                  ),
+          ),
+          if (wallBytes != null)
+            Positioned.fill(
+              child: Container(
+                color: Colors.white.withValues(alpha: 0.28),
+              ),
+            ),
+          ListenableBuilder(
+            listenable: s,
+            builder: (context, _) => ListView(
+              padding: const EdgeInsets.fromLTRB(20, 32, 20, 36),
+              children: [
+                if (isDarkWall)
+                  const Padding(
+                    padding: EdgeInsets.only(bottom: 10),
+                    child: Text(
+                      '猫猫狐狐的小窝 · 可爱小手机',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                // 可爱手账风欢迎拍立得头图
           PolaroidFrame(
             angle: -0.015,
             caption: '两个人的秘密小角落 · 传纸条 / 摸猫猫 / 一起画画',
@@ -337,6 +384,9 @@ class _PairingScreenState extends State<PairingScreen> {
                     ),
                   ),
                 ),
+              ],
+            ),
+          ),
               ],
             ),
           ),

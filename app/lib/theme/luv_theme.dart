@@ -1,10 +1,9 @@
 import 'package:flutter/material.dart';
 
 /// 温暖可爱、像日系/韩系手账风情侣软件的奶油调色盘
-/// 灵感参考 Locket (#FFF7EC 奶油底)、SumOne (软萌纸张)、Widgetable (可爱糖果粉/鼠尾草绿)
-/// 严格保证可读性：所有正文与标签文字均使用纯黑 (Colors.black) 或纯白 (Colors.white)
+/// 同时内置 6 款可一键切换的可爱小手机壁纸
 class LuvColors {
-  // 页面背景：温暖的杏仁奶纸张色，不刺眼、有手工温度
+  // 页面背景：温暖的杏仁奶纸张色
   static const Color silkCream = Color(0xFFFFF8F2);
   // 辅助浅底：淡燕麦奶
   static const Color warmLinen = Color(0xFFF6ECE3);
@@ -12,24 +11,95 @@ class LuvColors {
   static const Color champagneBlush = Color(0xFFFDEAE6);
   // 柔和腮红
   static const Color roseSilk = Color(0xFFF6D2CB);
-  // 重点按钮/点缀：莓果奶冻粉（比之前的酒红更可爱温柔）
+  // 重点按钮/点缀：莓果奶冻粉
   static const Color velvetRose = Color(0xFFE06D85);
   static const Color deepCrimson = Color(0xFFB84C66);
-  // 主深色：暖可可炭黑（去掉冰冷 AI 纯黑感，更像手账墨水）
+  // 主深色：暖可可炭黑
   static const Color obsidian = Color(0xFF2B2422);
   // 深色卡片内的次级块：暖焙咖啡
   static const Color charcoalCard = Color(0xFF3C3330);
-  // 清新鼠尾草薄荷（状态/完成态）
+  // 清新鼠尾草薄荷
   static const Color softSage = Color(0xFFE8F3EC);
-  // 奶油芝士黄（小贴士/便签/心情高亮）
+  // 奶油芝士黄
   static const Color butterCream = Color(0xFFFFF2D6);
-  // 云朵晴空蓝（天气/小装饰）
+  // 云朵晴空蓝
   static const Color skyMilk = Color(0xFFE8F1FB);
-  // 柔粉描边/分隔线（给卡片一点手账贴纸的精致感）
+  // 香芋牛奶紫
+  static const Color taroMilk = Color(0xFFF1EAFB);
+  // 柔粉描边/分隔线
   static const Color softBorder = Color(0xFFEEE2D8);
 
   static const Color pureWhite = Colors.white;
   static const Color pureBlack = Colors.black;
+}
+
+/// 可爱小手机壁纸预设
+class PhoneWallpaperPreset {
+  final String id;
+  final String name;
+  final List<Color> colors;
+  final Color dotColor;
+  final Color accent;
+
+  const PhoneWallpaperPreset({
+    required this.id,
+    required this.name,
+    required this.colors,
+    required this.dotColor,
+    required this.accent,
+  });
+}
+
+const List<PhoneWallpaperPreset> kWallpaperPresets = [
+  PhoneWallpaperPreset(
+    id: 'peach',
+    name: '蜜桃牛奶',
+    colors: [Color(0xFFFFE5DF), Color(0xFFFFF5EC), Color(0xFFFDE6F0)],
+    dotColor: Color(0xFFF5B8C2),
+    accent: Color(0xFFE06D85),
+  ),
+  PhoneWallpaperPreset(
+    id: 'matcha',
+    name: '抹茶奶冻',
+    colors: [Color(0xFFE3F4E7), Color(0xFFFFF9EC), Color(0xFFDCEEEB)],
+    dotColor: Color(0xFFB3D9BE),
+    accent: Color(0xFF4A9065),
+  ),
+  PhoneWallpaperPreset(
+    id: 'sky',
+    name: '奶油晴空',
+    colors: [Color(0xFFDFEEFD), Color(0xFFF5F8FF), Color(0xFFFFF2E6)],
+    dotColor: Color(0xFFB6D2F2),
+    accent: Color(0xFF4E83C9),
+  ),
+  PhoneWallpaperPreset(
+    id: 'taro',
+    name: '香芋波波',
+    colors: [Color(0xFFEDE4FA), Color(0xFFFFF4F8), Color(0xFFE6ECFF)],
+    dotColor: Color(0xFFCBB6EB),
+    accent: Color(0xFF8A67C2),
+  ),
+  PhoneWallpaperPreset(
+    id: 'butter',
+    name: '芝士小熊',
+    colors: [Color(0xFFFFF1CE), Color(0xFFFFFAF0), Color(0xFFFCE6DA)],
+    dotColor: Color(0xFFEBD096),
+    accent: Color(0xFFC98734),
+  ),
+  PhoneWallpaperPreset(
+    id: 'cocoa',
+    name: '可可晚安',
+    colors: [Color(0xFF3A3033), Color(0xFF282329), Color(0xFF3E3138)],
+    dotColor: Color(0xFF5D4C52),
+    accent: Color(0xFFF29DB0),
+  ),
+];
+
+PhoneWallpaperPreset findWallpaperPreset(String id) {
+  for (final p in kWallpaperPresets) {
+    if (p.id == id) return p;
+  }
+  return kWallpaperPresets.first;
 }
 
 /// 隐藏滚动条，保留移动端软弹手势
@@ -117,7 +187,7 @@ class LuvText {
   );
 }
 
-/// 奶油手账卡片：微微的暖棕投影 + 极细圆润描边，告别生硬纯白方块
+/// 奶油手账卡片
 class AtelierCard extends StatelessWidget {
   final Widget child;
   final Color color;
@@ -136,7 +206,7 @@ class AtelierCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final radius = borderRadius ?? BorderRadius.circular(30);
+    final radius = borderRadius ?? BorderRadius.circular(28);
     final showBorder = borderColor != null || color == Colors.white;
     return Container(
       padding: padding,
@@ -152,8 +222,8 @@ class AtelierCard extends StatelessWidget {
         boxShadow: [
           BoxShadow(
             color: const Color(0xFF7A5A4E).withValues(alpha: 0.06),
-            blurRadius: 20,
-            offset: const Offset(0, 8),
+            blurRadius: 18,
+            offset: const Offset(0, 7),
           ),
         ],
       ),
@@ -162,7 +232,7 @@ class AtelierCard extends StatelessWidget {
   }
 }
 
-/// 可爱手账小贴纸标签（无硬边框，圆润温柔）
+/// 可爱手账小贴纸标签
 class StickerTag extends StatelessWidget {
   final String text;
   final Color color;
@@ -195,34 +265,7 @@ class StickerTag extends StatelessWidget {
   }
 }
 
-/// 软萌小爪印/圆点装饰背景（非常淡，增加手账纸张感）
-class DottedPaperDivider extends StatelessWidget {
-  const DottedPaperDivider({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      child: Row(
-        children: List.generate(
-          24,
-          (i) => Expanded(
-            child: Container(
-              height: 1.4,
-              margin: const EdgeInsets.symmetric(horizontal: 2),
-              decoration: BoxDecoration(
-                color: i.isEven ? LuvColors.softBorder : Colors.transparent,
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// 拍立得相框容器（像 Locket / SumOne 一样把合照和纸条照片装进温柔的白边里）
+/// 拍立得相框容器
 class PolaroidFrame extends StatelessWidget {
   final Widget child;
   final String? caption;
@@ -272,4 +315,28 @@ class PolaroidFrame extends StatelessWidget {
     if (angle == 0) return frame;
     return Transform.rotate(angle: angle, child: frame);
   }
+}
+
+/// 轻柔波点底纹（让纯色壁纸像可爱手机壳/手账贴纸一样有层次）
+class PolkaDotPainter extends CustomPainter {
+  final Color dotColor;
+  const PolkaDotPainter(this.dotColor);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()..color = dotColor.withValues(alpha: 0.38);
+    const gap = 30.0;
+    int row = 0;
+    for (double y = 14; y < size.height; y += gap) {
+      final offsetX = row.isEven ? 12.0 : 27.0;
+      for (double x = offsetX; x < size.width; x += gap) {
+        canvas.drawCircle(Offset(x, y), 2.1, paint);
+      }
+      row++;
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant PolkaDotPainter oldDelegate) =>
+      oldDelegate.dotColor != dotColor;
 }
