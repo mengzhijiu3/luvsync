@@ -56,42 +56,17 @@ export function createInitialGomoku(): GomokuState {
   };
 }
 
-export const DAILY_QUESTIONS_POOL: string[] = [
-  '如果今天能瞬间出现在对方城市 2 小时，最想一起干嘛？',
-  '最近一件让你觉得我超可爱的小事是什么？',
-  '下一次见面，你最想先给对方一个什么样的拥抱？',
-  '今天心情如果是一种天气，你觉得是什么？为什么？',
-  '我们之间让你印象最深的一次聊天是在什么时候？',
-  '如果一起去一个没去过的地方旅行，你最想带我去哪里？',
-  '今天有没有哪一瞬间突然很想我？',
-];
-
 export function createInitialRoomState(roomCode: string, now = Date.now()): RoomState {
-  const today = new Date(now).toISOString().slice(0, 10);
   return {
     roomCode,
     createdAt: now,
-    anniversaryDate: today,
+    anniversaryDate: new Date(now).toISOString().slice(0, 10),
     loveHistory: [18, 24, 31, 29, 38, 44, 50],
     wishes: [
       { id: 'w1', title: '一起看一次日落海边', done: false, createdBy: 'system', createdAt: now },
       { id: 'w2', title: '连麦看完一部浪漫电影', done: false, createdBy: 'system', createdAt: now },
     ],
     diary: [],
-    surpriseBoxes: [],
-    furnitureEggs: {},
-    focusSession: null,
-    nestWeather: 'sunny',
-    nightLampOff: false,
-    dailyQuestion: {
-      date: today,
-      question: DAILY_QUESTIONS_POOL[0],
-      answers: {},
-    },
-    decisionWheel: {
-      title: '今天吃什么？',
-      options: ['火锅', '烤肉', '日料', '麻辣烫', '轻食沙拉', '奶茶炸鸡'],
-    },
     pushTokens: {},
     members: {},
     widget: null,
@@ -168,20 +143,6 @@ export function sanitizeRoomForUser(state: RoomState, viewerId: string, now = Da
     loveHistory: state.loveHistory ?? [18, 24, 31, 29, 38, 44, 50],
     wishes: state.wishes ?? [],
     diary: state.diary ?? [],
-    surpriseBoxes: state.surpriseBoxes ?? [],
-    furnitureEggs: state.furnitureEggs ?? {},
-    focusSession: state.focusSession ?? null,
-    nestWeather: state.nestWeather ?? 'sunny',
-    nightLampOff: state.nightLampOff ?? false,
-    dailyQuestion: state.dailyQuestion ?? {
-      date: new Date(now).toISOString().slice(0, 10),
-      question: DAILY_QUESTIONS_POOL[0],
-      answers: {},
-    },
-    decisionWheel: state.decisionWheel ?? {
-      title: '今天吃什么？',
-      options: ['火锅', '烤肉', '日料', '麻辣烫', '轻食沙拉', '奶茶炸鸡'],
-    },
     myPushToken: state.pushTokens?.[viewerId] ?? '',
     members: state.members,
     widget: state.widget,
@@ -575,249 +536,6 @@ export function handleRoomMessage(
         durationMs,
         timestamp: now,
       },
-    };
-  }
-
-  if (msg.type === 'surprise_create') {
-    if (!state.surpriseBoxes) state.surpriseBoxes = [];
-    const title = (msg.title ?? '').trim().slice(0, 40) || '一份小惊喜';
-    const content = (msg.content ?? '').trim().slice(0, 300);
-    if (!content) return { stateChanged: false };
-    const box = {
-      id: `box_${now}_${Math.random().toString(36).slice(2, 6)}`,
-      kind: msg.kind,
-      senderId,
-      senderName,
-      title,
-      content,
-      unlockAt: msg.unlockAt,
-      question: msg.question?.trim().slice(0, 80),
-      passcode: msg.passcode?.trim().slice(0, 30),
-      opened: false,
-      createdAt: now,
-    };
-    state.surpriseBoxes.unshift(box);
-    if (state.surpriseBoxes.length > 30) state.surpriseBoxes = state.surpriseBoxes.slice(0, 30);
-    awardLovePoints(state.nest, 3, now);
-    return {
-      stateChanged: true,
-      broadcast: {
-        type: 'surprise_updated',
-        surpriseBoxes: state.surpriseBoxes,
-        lovePoints: state.nest.lovePoints,
-      },
-      pushNotify: {
-        excludeUserId: senderId,
-        title: `${senderName} 给你藏了一个惊喜盲盒`,
-        content: `「${title}」已放进小窝，快去拆开看看~`,
-      },
-    };
-  }
-
-  if (msg.type === 'surprise_open') {
-    if (!state.surpriseBoxes) state.surpriseBoxes = [];
-    const box = state.surpriseBoxes.find((b) => b.id === msg.id);
-    if (!box) return { stateChanged: false };
-    if (box.kind === 'capsule' && box.unlockAt && now < box.unlockAt) {
-      return { reply: { type: 'error', message: '时光胶囊还没到解锁时间哦' }, stateChanged: false };
-    }
-    if (box.kind === 'passcode' && box.passcode) {
-      const attempt = (msg.passcode ?? '').trim().toLowerCase();
-      if (attempt !== box.passcode.trim().toLowerCase()) {
-        return { reply: { type: 'error', message: '暗号不对哦，再想想看~' }, stateChanged: false };
-      }
-    }
-    box.opened = true;
-    awardLovePoints(state.nest, 3, now);
-    return {
-      stateChanged: true,
-      broadcast: {
-        type: 'surprise_updated',
-        surpriseBoxes: state.surpriseBoxes,
-        lovePoints: state.nest.lovePoints,
-      },
-    };
-  }
-
-  if (msg.type === 'surprise_delete') {
-    if (!state.surpriseBoxes) state.surpriseBoxes = [];
-    state.surpriseBoxes = state.surpriseBoxes.filter((b) => b.id !== msg.id);
-    return {
-      stateChanged: true,
-      broadcast: { type: 'surprise_updated', surpriseBoxes: state.surpriseBoxes },
-    };
-  }
-
-  if (msg.type === 'egg_hide') {
-    if (!state.furnitureEggs) state.furnitureEggs = {};
-    const message = (msg.message ?? '').trim().slice(0, 120);
-    if (!message || !msg.itemId) return { stateChanged: false };
-    state.furnitureEggs[msg.itemId] = {
-      itemId: msg.itemId,
-      authorId: senderId,
-      authorName: senderName,
-      message,
-      found: false,
-      createdAt: now,
-    };
-    return {
-      stateChanged: true,
-      broadcast: { type: 'eggs_updated', furnitureEggs: state.furnitureEggs },
-      pushNotify: {
-        excludeUserId: senderId,
-        title: `小七在家里发现了一点小秘密`,
-        content: `${senderName} 偷偷在家具里藏了一个小彩蛋，快去小窝翻翻看~`,
-      },
-    };
-  }
-
-  if (msg.type === 'egg_find') {
-    if (!state.furnitureEggs) state.furnitureEggs = {};
-    const egg = state.furnitureEggs[msg.itemId];
-    if (!egg) return { stateChanged: false };
-    if (!egg.found) {
-      egg.found = true;
-      awardLovePoints(state.nest, 5, now);
-    }
-    return {
-      stateChanged: true,
-      broadcast: {
-        type: 'eggs_updated',
-        furnitureEggs: state.furnitureEggs,
-        lovePoints: state.nest.lovePoints,
-      },
-    };
-  }
-
-  if (msg.type === 'touch_dot') {
-    return {
-      stateChanged: false,
-      broadcast: {
-        type: 'touch_dot_received',
-        userId: senderId,
-        name: senderName,
-        x: Math.max(0, Math.min(1, msg.x)),
-        y: Math.max(0, Math.min(1, msg.y)),
-        active: Boolean(msg.active),
-        timestamp: now,
-      },
-    };
-  }
-
-  if (msg.type === 'focus_start') {
-    const mins = Math.max(5, Math.min(120, Math.round(msg.durationMinutes || 25)));
-    state.focusSession = {
-      active: true,
-      startedBy: senderId,
-      starterName: senderName,
-      activity: (msg.activity || '一起专注').slice(0, 30),
-      durationMinutes: mins,
-      startedAt: now,
-      endsAt: now + mins * 60_000,
-    };
-    return {
-      stateChanged: true,
-      broadcast: { type: 'focus_updated', focusSession: state.focusSession },
-    };
-  }
-
-  if (msg.type === 'focus_stop') {
-    const wasActive = state.focusSession?.active;
-    state.focusSession = null;
-    if (wasActive && msg.completed) {
-      awardLovePoints(state.nest, 8, now);
-    }
-    return {
-      stateChanged: true,
-      broadcast: {
-        type: 'focus_updated',
-        focusSession: null,
-        lovePoints: state.nest.lovePoints,
-      },
-    };
-  }
-
-  if (msg.type === 'nest_env_set') {
-    if (msg.weather) state.nestWeather = msg.weather.slice(0, 20);
-    if (typeof msg.nightLampOff === 'boolean') state.nightLampOff = msg.nightLampOff;
-    return {
-      stateChanged: true,
-      broadcast: {
-        type: 'nest_env_updated',
-        nestWeather: state.nestWeather,
-        nightLampOff: state.nightLampOff,
-      },
-    };
-  }
-
-  if (msg.type === 'daily_question_answer') {
-    const today = new Date(now).toISOString().slice(0, 10);
-    if (!state.dailyQuestion) {
-      state.dailyQuestion = { date: today, question: DAILY_QUESTIONS_POOL[0], answers: {} };
-    }
-    const ans = (msg.answer ?? '').trim().slice(0, 200);
-    if (!ans) return { stateChanged: false };
-    state.dailyQuestion.answers[senderId] = {
-      name: senderName,
-      answer: ans,
-      answeredAt: now,
-    };
-    awardLovePoints(state.nest, 4, now);
-    return {
-      stateChanged: true,
-      broadcast: {
-        type: 'daily_question_updated',
-        dailyQuestion: state.dailyQuestion,
-        lovePoints: state.nest.lovePoints,
-      },
-    };
-  }
-
-  if (msg.type === 'daily_question_next') {
-    const today = new Date(now).toISOString().slice(0, 10);
-    const currentQ = state.dailyQuestion?.question ?? '';
-    const idx = DAILY_QUESTIONS_POOL.indexOf(currentQ);
-    const nextQ = msg.question?.trim().slice(0, 80) || DAILY_QUESTIONS_POOL[(idx + 1) % DAILY_QUESTIONS_POOL.length];
-    state.dailyQuestion = {
-      date: today,
-      question: nextQ,
-      answers: {},
-    };
-    return {
-      stateChanged: true,
-      broadcast: {
-        type: 'daily_question_updated',
-        dailyQuestion: state.dailyQuestion,
-      },
-    };
-  }
-
-  if (msg.type === 'wheel_update') {
-    const opts = (msg.options ?? []).map((o) => o.trim().slice(0, 20)).filter(Boolean).slice(0, 12);
-    if (opts.length < 2) return { stateChanged: false };
-    state.decisionWheel = {
-      title: (msg.title ?? state.decisionWheel?.title ?? '今天吃什么？').slice(0, 30),
-      options: opts,
-    };
-    return {
-      stateChanged: true,
-      broadcast: { type: 'wheel_updated', decisionWheel: state.decisionWheel },
-    };
-  }
-
-  if (msg.type === 'wheel_spin') {
-    if (!state.decisionWheel) {
-      state.decisionWheel = {
-        title: '今天吃什么？',
-        options: ['火锅', '烤肉', '日料', '麻辣烫'],
-      };
-    }
-    state.decisionWheel.lastResult = (msg.result ?? '').slice(0, 30);
-    state.decisionWheel.spunBy = senderName;
-    state.decisionWheel.spunAt = now;
-    return {
-      stateChanged: true,
-      broadcast: { type: 'wheel_updated', decisionWheel: state.decisionWheel },
     };
   }
 

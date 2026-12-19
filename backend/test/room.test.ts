@@ -230,49 +230,4 @@ describe('LuvSync Room Logic', () => {
     expect(vibeRes.stateChanged).toBe(false);
     expect((vibeRes.broadcast as any).type).toBe('touch_vibe_received');
   });
-
-  test('surprise boxes, furniture eggs, focus, env, daily question, and wheel work', () => {
-    const room = createInitialRoomState('LUV777', 1000);
-
-    // 1/3/4: Surprise boxes (scratch, capsule, passcode)
-    handleRoomMessage(room, 'u1', '宝宝', {
-      type: 'surprise_create',
-      kind: 'passcode',
-      title: '暗号盒子',
-      content: '今晚一起吃火锅！',
-      question: '我们第一次见面穿什么颜色？',
-      passcode: '白色',
-    }, 2000);
-    expect(room.surpriseBoxes.length).toBe(1);
-    const boxId = room.surpriseBoxes[0].id;
-    const wrong = handleRoomMessage(room, 'u2', '狐狐', { type: 'surprise_open', id: boxId, passcode: '黑色' }, 2100);
-    expect((wrong.reply as any).type).toBe('error');
-    const right = handleRoomMessage(room, 'u2', '狐狐', { type: 'surprise_open', id: boxId, passcode: '白色' }, 2200);
-    expect(right.stateChanged).toBe(true);
-    expect(room.surpriseBoxes[0].opened).toBe(true);
-
-    // 2: Furniture egg
-    handleRoomMessage(room, 'u1', '宝宝', { type: 'egg_hide', itemId: 'rug', message: '地毯下有亲亲券' }, 2300);
-    expect(room.furnitureEggs['rug'].found).toBe(false);
-    handleRoomMessage(room, 'u2', '狐狐', { type: 'egg_find', itemId: 'rug' }, 2400);
-    expect(room.furnitureEggs['rug'].found).toBe(true);
-
-    // 6 & 7: Focus & Env
-    handleRoomMessage(room, 'u1', '宝宝', { type: 'focus_start', activity: '一起看书', durationMinutes: 25 }, 2500);
-    expect(room.focusSession?.active).toBe(true);
-    handleRoomMessage(room, 'u1', '宝宝', { type: 'focus_stop', completed: true }, 2600);
-    expect(room.focusSession).toBeNull();
-    handleRoomMessage(room, 'u1', '宝宝', { type: 'nest_env_set', weather: 'rainy', nightLampOff: true }, 2700);
-    expect(room.nestWeather).toBe('rainy');
-    expect(room.nightLampOff).toBe(true);
-
-    // 9: Daily question
-    handleRoomMessage(room, 'u1', '宝宝', { type: 'daily_question_answer', answer: '想去抱抱你' }, 2800);
-    handleRoomMessage(room, 'u2', '狐狐', { type: 'daily_question_answer', answer: '想一起吃夜宵' }, 2900);
-    expect(Object.keys(room.dailyQuestion.answers).length).toBe(2);
-
-    // 10: Decision wheel
-    handleRoomMessage(room, 'u1', '宝宝', { type: 'wheel_spin', result: '火锅' }, 3000);
-    expect(room.decisionWheel.lastResult).toBe('火锅');
-  });
 });

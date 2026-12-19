@@ -28,7 +28,6 @@ class _HomeScreenState extends State<HomeScreen> {
   final _diaryTitleCtrl = TextEditingController();
   final _diaryContentCtrl = TextEditingController();
   final _pushTokenCtrl = TextEditingController();
-  final _dailyAnswerCtrl = TextEditingController();
   String? _pendingPhotoBase64;
   String? _pendingDiaryPhotoBase64;
   String _selectedMood = '想你';
@@ -54,7 +53,6 @@ class _HomeScreenState extends State<HomeScreen> {
     _diaryTitleCtrl.dispose();
     _diaryContentCtrl.dispose();
     _pushTokenCtrl.dispose();
-    _dailyAnswerCtrl.dispose();
     super.dispose();
   }
 
@@ -109,344 +107,6 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         );
       }
-    }
-  }
-
-  Future<void> _openCreateSurpriseDialog() async {
-    String kind = 'scratch';
-    final titleCtrl = TextEditingController();
-    final contentCtrl = TextEditingController();
-    final questionCtrl = TextEditingController();
-    final passcodeCtrl = TextEditingController();
-    int capsuleHours = 24;
-
-    await showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-      ),
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheetState) => Padding(
-          padding: EdgeInsets.fromLTRB(
-            20,
-            20,
-            20,
-            MediaQuery.of(ctx).viewInsets.bottom + 24,
-          ),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Text('藏一个惊喜盲盒', style: LuvText.sectionTitle),
-                const SizedBox(height: 4),
-                const Text('选一种玩法，发给对方慢慢拆开 (+3 心动值)', style: LuvText.editorialLight),
-                const SizedBox(height: 14),
-                Row(
-                  children: [
-                    for (final item in [
-                      ('scratch', '刮刮卡'),
-                      ('capsule', '时光胶囊'),
-                      ('passcode', '暗号盒子'),
-                    ])
-                      Expanded(
-                        child: GestureDetector(
-                          onTap: () => setSheetState(() => kind = item.$1),
-                          child: Container(
-                            margin: EdgeInsets.only(right: item.$1 == 'passcode' ? 0 : 8),
-                            padding: const EdgeInsets.symmetric(vertical: 10),
-                            decoration: BoxDecoration(
-                              color: kind == item.$1 ? LuvColors.obsidian : LuvColors.silkCream,
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                            alignment: Alignment.center,
-                            child: Text(
-                              item.$2,
-                              style: kind == item.$1 ? LuvText.labelBoldWhite : LuvText.labelBold,
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: titleCtrl,
-                  style: LuvText.bodyRegular,
-                  decoration: InputDecoration(
-                    hintText: '惊喜标题（例如：今晚的小秘密）',
-                    hintStyle: LuvText.editorialLight,
-                    filled: true,
-                    fillColor: LuvColors.silkCream,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(16),
-                      borderSide: BorderSide.none,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: contentCtrl,
-                  maxLines: 3,
-                  style: LuvText.bodyRegular,
-                  decoration: InputDecoration(
-                    hintText: '写下藏在里面的情话、约定或小礼物...',
-                    hintStyle: LuvText.editorialLight,
-                    filled: true,
-                    fillColor: LuvColors.silkCream,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(16),
-                      borderSide: BorderSide.none,
-                    ),
-                  ),
-                ),
-                if (kind == 'capsule') ...[
-                  const SizedBox(height: 12),
-                  const Text('解锁时间', style: LuvText.labelBold),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    children: [
-                      for (final opt in [
-                        (1, '1小时后'),
-                        (24, '明天此时'),
-                        (168, '7天后'),
-                        (720, '30天后'),
-                      ])
-                        GestureDetector(
-                          onTap: () => setSheetState(() => capsuleHours = opt.$1),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-                            decoration: BoxDecoration(
-                              color: capsuleHours == opt.$1 ? LuvColors.obsidian : LuvColors.silkCream,
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Text(
-                              opt.$2,
-                              style: capsuleHours == opt.$1 ? LuvText.labelBoldWhite : LuvText.labelBold,
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ],
-                if (kind == 'passcode') ...[
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: questionCtrl,
-                    style: LuvText.bodyRegular,
-                    decoration: InputDecoration(
-                      hintText: '暗号问题（如：我们第一次约会吃的啥？）',
-                      hintStyle: LuvText.editorialLight,
-                      filled: true,
-                      fillColor: LuvColors.silkCream,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(16),
-                        borderSide: BorderSide.none,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: passcodeCtrl,
-                    style: LuvText.bodyRegular,
-                    decoration: InputDecoration(
-                      hintText: '答案暗号（对方答对才能打开）',
-                      hintStyle: LuvText.editorialLight,
-                      filled: true,
-                      fillColor: LuvColors.silkCream,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(16),
-                        borderSide: BorderSide.none,
-                      ),
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 16),
-                GestureDetector(
-                  onTap: () {
-                    if (contentCtrl.text.trim().isEmpty) return;
-                    final unlockAt = kind == 'capsule'
-                        ? DateTime.now().millisecondsSinceEpoch + capsuleHours * 3600 * 1000
-                        : null;
-                    widget.service.createSurpriseBox(
-                      kind: kind,
-                      title: titleCtrl.text,
-                      content: contentCtrl.text,
-                      unlockAt: unlockAt,
-                      question: questionCtrl.text,
-                      passcode: passcodeCtrl.text,
-                    );
-                    Navigator.pop(ctx);
-                  },
-                  child: Container(
-                    height: 46,
-                    decoration: BoxDecoration(
-                      color: LuvColors.obsidian,
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    alignment: Alignment.center,
-                    child: const Text('放入小窝盲盒', style: LuvText.labelBoldWhite),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  void _openSurpriseBoxModal(dynamic box) {
-    if (box.opened) {
-      showDialog(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          backgroundColor: Colors.white,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-          title: Text(box.title, style: LuvText.sectionTitle),
-          content: Text('${box.content}\n\n—— 来自 ${box.senderName}', style: LuvText.bodyRegular),
-          actions: [
-            FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: LuvColors.obsidian),
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('收好', style: LuvText.labelBoldWhite),
-            ),
-          ],
-        ),
-      );
-      return;
-    }
-
-    if (box.kind == 'scratch') {
-      final scratchedPts = <Offset>[];
-      bool revealed = false;
-      showDialog(
-        context: context,
-        builder: (ctx) => StatefulBuilder(
-          builder: (ctx, setDlgState) => AlertDialog(
-            backgroundColor: Colors.white,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-            title: Text('刮刮卡 · ${box.title}', style: LuvText.sectionTitle),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Text('用手指在下面灰色区域来回涂抹刮开惊喜', style: LuvText.editorialLight),
-                const SizedBox(height: 12),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(18),
-                  child: SizedBox(
-                    width: 250,
-                    height: 140,
-                    child: Stack(
-                      children: [
-                        Container(
-                          width: double.infinity,
-                          height: double.infinity,
-                          padding: const EdgeInsets.all(16),
-                          color: LuvColors.champagneBlush,
-                          alignment: Alignment.center,
-                          child: Text(
-                            box.content,
-                            style: LuvText.bodyRegular,
-                            textAlign: TextAlign.center,
-                          ),
-                        ),
-                        if (!revealed)
-                          GestureDetector(
-                            onPanUpdate: (d) {
-                              setDlgState(() {
-                                scratchedPts.add(d.localPosition);
-                                if (scratchedPts.length >= 28 && !revealed) {
-                                  revealed = true;
-                                  widget.service.openSurpriseBox(box.id);
-                                }
-                              });
-                            },
-                            child: CustomPaint(
-                              size: const Size(250, 140),
-                              painter: _ScratchPainter(scratchedPts),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: Text(revealed ? '完成' : '先不刮了', style: LuvText.labelBold),
-              ),
-            ],
-          ),
-        ),
-      );
-    } else if (box.kind == 'capsule') {
-      final now = DateTime.now().millisecondsSinceEpoch;
-      final unlockAt = box.unlockAt ?? now;
-      if (now < unlockAt) {
-        final remain = Duration(milliseconds: unlockAt - now);
-        final hrs = remain.inHours;
-        final mins = remain.inMinutes.remainder(60);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            backgroundColor: LuvColors.obsidian,
-            content: Text('时光胶囊封印中，还差 $hrs 小时 $mins 分钟解锁', style: LuvText.labelBoldWhite),
-          ),
-        );
-      } else {
-        widget.service.openSurpriseBox(box.id);
-      }
-    } else if (box.kind == 'passcode') {
-      final ansCtrl = TextEditingController();
-      showDialog(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          backgroundColor: Colors.white,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-          title: Text('暗号盒子 · ${box.title}', style: LuvText.sectionTitle),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('暗号提示：${box.question?.isNotEmpty == true ? box.question : "猜猜我设的暗号"}', style: LuvText.bodyRegular),
-              const SizedBox(height: 12),
-              TextField(
-                controller: ansCtrl,
-                style: LuvText.bodyRegular,
-                decoration: InputDecoration(
-                  hintText: '输入暗号解锁...',
-                  hintStyle: LuvText.editorialLight,
-                  filled: true,
-                  fillColor: LuvColors.silkCream,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    borderSide: BorderSide.none,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('取消', style: LuvText.labelBold),
-            ),
-            FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: LuvColors.obsidian),
-              onPressed: () {
-                final ok = widget.service.openSurpriseBox(box.id, passcode: ansCtrl.text);
-                if (ok) Navigator.pop(ctx);
-              },
-              child: const Text('解锁', style: LuvText.labelBoldWhite),
-            ),
-          ],
-        ),
-      );
     }
   }
 
@@ -739,11 +399,11 @@ class _HomeScreenState extends State<HomeScreen> {
               SizedBox(
                 height: 230,
                 width: double.infinity,
-                child: s.anniversaryPhotoBytes != null
+                child: s.anniversaryPhotoBase64 != null &&
+                        s.anniversaryPhotoBase64!.isNotEmpty
                     ? Image.memory(
-                        s.anniversaryPhotoBytes!,
+                        base64Decode(s.anniversaryPhotoBase64!),
                         fit: BoxFit.cover,
-                        gaplessPlayback: true,
                       )
                     : CachedNetworkImage(
                         imageUrl: _heroPhoto,
@@ -925,16 +585,15 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                       const SizedBox(height: 4),
                       Text(widgetData.note, style: LuvText.bodyRegular),
-                      if (s.widgetPhotoBytes != null) ...[
+                      if (widgetData.photoBase64 != null && widgetData.photoBase64!.isNotEmpty) ...[
                         const SizedBox(height: 10),
                         ClipRRect(
                           borderRadius: BorderRadius.circular(14),
                           child: Image.memory(
-                            s.widgetPhotoBytes!,
+                            base64Decode(widgetData.photoBase64!),
                             height: 165,
                             width: double.infinity,
                             fit: BoxFit.cover,
-                            gaplessPlayback: true,
                           ),
                         ),
                       ],
@@ -1097,7 +756,6 @@ class _HomeScreenState extends State<HomeScreen> {
               SizedBox(
                 height: 135,
                 child: LineChart(
-                  duration: Duration.zero,
                   LineChartData(
                     gridData: const FlGridData(show: false),
                     titlesData: const FlTitlesData(show: false),
@@ -1395,16 +1053,15 @@ class _HomeScreenState extends State<HomeScreen> {
                           const SizedBox(height: 4),
                           Text(d.content, style: LuvText.bodyRegular),
                         ],
-                        if (s.diaryPhotoBytes(d.id, d.photoBase64) != null) ...[
+                        if (d.photoBase64 != null && d.photoBase64!.isNotEmpty) ...[
                           const SizedBox(height: 10),
                           ClipRRect(
                             borderRadius: BorderRadius.circular(14),
                             child: Image.memory(
-                              s.diaryPhotoBytes(d.id, d.photoBase64)!,
+                              base64Decode(d.photoBase64!),
                               height: 160,
                               width: double.infinity,
                               fit: BoxFit.cover,
-                              gaplessPlayback: true,
                             ),
                           ),
                         ],
@@ -1412,199 +1069,6 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                   ),
                 ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 16),
-
-        // 6.6 每日一问 · 同步揭晓
-        AtelierCard(
-          color: LuvColors.champagneBlush,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  const VectorIcon('help-circle', size: 20, color: Colors.black, fallback: Icons.quiz_outlined),
-                  const SizedBox(width: 8),
-                  const Expanded(child: Text('每日一问 · 同步揭晓', style: LuvText.sectionTitle)),
-                  GestureDetector(
-                    onTap: () => s.nextDailyQuestion(),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: const Text('换一题', style: LuvText.labelBold),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Text(s.dailyQuestion.question, style: LuvText.bodyRegular),
-              const SizedBox(height: 12),
-              Builder(builder: (context) {
-                final myAns = s.dailyQuestion.answers[s.userId];
-                final partnerEntries = s.dailyQuestion.answers.entries
-                    .where((e) => e.key != s.userId)
-                    .toList();
-                final partnerAns = partnerEntries.isNotEmpty ? partnerEntries.first.value : null;
-                final bothAnswered = myAns != null && partnerAns != null;
-
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (myAns == null)
-                      Row(
-                        children: [
-                          Expanded(
-                            child: TextField(
-                              controller: _dailyAnswerCtrl,
-                              style: LuvText.bodyRegular,
-                              decoration: InputDecoration(
-                                hintText: '写下你的回答，双方都答完同步揭晓...',
-                                hintStyle: LuvText.editorialLight,
-                                filled: true,
-                                fillColor: Colors.white,
-                                border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(14),
-                                  borderSide: BorderSide.none,
-                                ),
-                                isDense: true,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          GestureDetector(
-                            onTap: () {
-                              s.answerDailyQuestion(_dailyAnswerCtrl.text);
-                              _dailyAnswerCtrl.clear();
-                            },
-                            child: Container(
-                              height: 42,
-                              padding: const EdgeInsets.symmetric(horizontal: 16),
-                              decoration: BoxDecoration(
-                                color: LuvColors.obsidian,
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                              alignment: Alignment.center,
-                              child: const Text('提交', style: LuvText.labelBoldWhite),
-                            ),
-                          ),
-                        ],
-                      )
-                    else
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('我的回答：${myAns.answer}', style: LuvText.bodyRegular),
-                            const SizedBox(height: 6),
-                            if (bothAnswered)
-                              Text('${partnerAns.name} 的回答：${partnerAns.answer}', style: LuvText.labelBold)
-                            else
-                              const Text('对方还未回答，答完后将在这里同步揭晓~', style: LuvText.editorialLight),
-                          ],
-                        ),
-                      ),
-                  ],
-                );
-              }),
-            ],
-          ),
-        ),
-        const SizedBox(height: 16),
-
-        // 6.7 惊喜盲盒（刮刮卡 / 时光胶囊 / 暗号盒子）
-        AtelierCard(
-          color: Colors.white,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  const VectorIcon('gift', size: 20, color: Colors.black, fallback: Icons.card_giftcard),
-                  const SizedBox(width: 8),
-                  const Expanded(child: Text('惊喜盲盒 · 刮刮卡与胶囊', style: LuvText.sectionTitle)),
-                  GestureDetector(
-                    onTap: _openCreateSurpriseDialog,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-                      decoration: BoxDecoration(
-                        color: LuvColors.obsidian,
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: const Text('藏惊喜', style: LuvText.labelBoldWhite),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 4),
-              const Text('支持手指刮刮卡、定时时光胶囊、暗号锁盒子', style: LuvText.editorialLight),
-              const SizedBox(height: 12),
-              if (s.surpriseBoxes.isEmpty)
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: LuvColors.silkCream,
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: const Text('还没有惊喜盲盒，点右上角「藏惊喜」给 Ta 埋一个彩蛋吧~', style: LuvText.editorialLight),
-                )
-              else
-                ...s.surpriseBoxes.map((b) {
-                  final kindLabel = b.kind == 'scratch'
-                      ? '刮刮卡'
-                      : (b.kind == 'capsule' ? '时光胶囊' : '暗号盒子');
-                  return Container(
-                    margin: const EdgeInsets.only(bottom: 8),
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                    decoration: BoxDecoration(
-                      color: b.opened ? LuvColors.softSage : LuvColors.champagneBlush,
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text('$kindLabel · ${b.title}', style: LuvText.labelBold),
-                              Text(
-                                b.opened ? '已拆开 · 点击回看' : '来自 ${b.senderName} · 点击拆开',
-                                style: LuvText.editorialLight,
-                              ),
-                            ],
-                          ),
-                        ),
-                        GestureDetector(
-                          onTap: () => _openSurpriseBoxModal(b),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                            decoration: BoxDecoration(
-                              color: LuvColors.obsidian,
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Text(b.opened ? '查看' : '拆开', style: LuvText.labelBoldWhite),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        GestureDetector(
-                          onTap: () => s.deleteSurpriseBox(b.id),
-                          child: const VectorIcon('trash-2', size: 15, color: Colors.black, fallback: Icons.delete_outline),
-                        ),
-                      ],
-                    ),
-                  );
-                }),
             ],
           ),
         ),
@@ -1929,46 +1393,4 @@ class _HomeScreenState extends State<HomeScreen> {
       ],
     );
   }
-}
-
-class _ScratchPainter extends CustomPainter {
-  final List<Offset> points;
-  _ScratchPainter(this.points);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final bgPaint = Paint()..color = const Color(0xFFD6D3CD);
-    canvas.drawRect(Offset.zero & size, bgPaint);
-
-    final textPainter = TextPainter(
-      text: const TextSpan(
-        text: '用手指刮开惊喜',
-        style: TextStyle(
-          color: Color(0xFF555555),
-          fontSize: 13,
-          fontWeight: FontWeight.w600,
-        ),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout();
-    textPainter.paint(
-      canvas,
-      Offset(
-        (size.width - textPainter.width) / 2,
-        (size.height - textPainter.height) / 2,
-      ),
-    );
-
-    final clearPaint = Paint()
-      ..color = LuvColors.champagneBlush.withValues(alpha: 0.92)
-      ..strokeWidth = 22
-      ..strokeCap = StrokeCap.round;
-
-    for (final p in points) {
-      canvas.drawCircle(p, 12, clearPaint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _ScratchPainter oldDelegate) => true;
 }

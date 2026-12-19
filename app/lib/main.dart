@@ -26,26 +26,16 @@ class LuvSyncApp extends StatefulWidget {
 
 class _LuvSyncAppState extends State<LuvSyncApp> {
   final RoomService _service = RoomService();
-  final ValueNotifier<bool> _pairedNotifier = ValueNotifier<bool>(false);
   bool _initialized = false;
 
   @override
   void initState() {
     super.initState();
-    _service.addListener(_syncPairedState);
     _init();
-  }
-
-  void _syncPairedState() {
-    final paired = _service.isPaired;
-    if (_pairedNotifier.value != paired) {
-      _pairedNotifier.value = paired;
-    }
   }
 
   Future<void> _init() async {
     await _service.loadSavedConfig();
-    _syncPairedState();
     if (_service.serverUrl.isNotEmpty &&
         _service.roomCode.isNotEmpty &&
         !_service.isLocalDemoMode) {
@@ -60,8 +50,6 @@ class _LuvSyncAppState extends State<LuvSyncApp> {
 
   @override
   void dispose() {
-    _service.removeListener(_syncPairedState);
-    _pairedNotifier.dispose();
     _service.dispose();
     super.dispose();
   }
@@ -99,10 +87,10 @@ class _LuvSyncAppState extends State<LuvSyncApp> {
                 child: CircularProgressIndicator(color: LuvColors.obsidian),
               ),
             )
-          : ValueListenableBuilder<bool>(
-              valueListenable: _pairedNotifier,
-              builder: (context, paired, _) {
-                if (!paired) {
+          : ListenableBuilder(
+              listenable: _service,
+              builder: (context, _) {
+                if (_service.serverUrl.isEmpty || _service.roomCode.isEmpty) {
                   return PairingScreen(service: _service);
                 }
                 return MainShell(service: _service);
@@ -309,14 +297,9 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     return Scaffold(
       backgroundColor: LuvColors.silkCream,
       extendBody: true,
-      body: ListenableBuilder(
-        listenable: widget.service,
-        builder: (context, _) {
-          return IndexedStack(
-            index: _tabIndex,
-            children: pages,
-          );
-        },
+      body: IndexedStack(
+        index: _tabIndex,
+        children: pages,
       ),
       bottomNavigationBar: Padding(
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 18),
