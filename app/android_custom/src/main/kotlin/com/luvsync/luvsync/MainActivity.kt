@@ -18,7 +18,6 @@ import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
-import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -282,13 +281,13 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun getVibrator(): Vibrator? {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val manager = getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
-            manager?.defaultVibrator
-        } else {
-            @Suppress("DEPRECATION")
-            getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+            val v = manager?.defaultVibrator
+            if (v != null && v.hasVibrator()) return v
         }
+        @Suppress("DEPRECATION")
+        return getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
     }
 
     private fun triggerVibration(pattern: String, custom: List<Int>?) {
@@ -304,35 +303,18 @@ class MainActivity : FlutterActivity() {
             else -> longArrayOf(0, 180, 100, 180)
         }
 
+        // 不再强制使用 USAGE_ALARM：鸿蒙/卓易通等容器会静默拦掉闹钟级震动且不抛异常
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                val attrs = VibrationAttributes.Builder()
-                    .setUsage(VibrationAttributes.USAGE_ALARM)
-                    .build()
-                vibrator.vibrate(VibrationEffect.createWaveform(timings, -1), attrs)
-            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                val audioAttrs = AudioAttributes.Builder()
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                    .setUsage(AudioAttributes.USAGE_ALARM)
-                    .build()
-                vibrator.vibrate(VibrationEffect.createWaveform(timings, -1), audioAttrs)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                vibrator.vibrate(VibrationEffect.createWaveform(timings, -1))
             } else {
                 @Suppress("DEPRECATION")
-                val audioAttrs = AudioAttributes.Builder()
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                    .setUsage(AudioAttributes.USAGE_ALARM)
-                    .build()
-                @Suppress("DEPRECATION")
-                vibrator.vibrate(timings, -1, audioAttrs)
+                vibrator.vibrate(timings, -1)
             }
         } catch (_: Exception) {
             try {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    vibrator.vibrate(VibrationEffect.createWaveform(timings, -1))
-                } else {
-                    @Suppress("DEPRECATION")
-                    vibrator.vibrate(timings, -1)
-                }
+                @Suppress("DEPRECATION")
+                vibrator.vibrate(timings, -1)
             } catch (_: Exception) {}
         }
     }
