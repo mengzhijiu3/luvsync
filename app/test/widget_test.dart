@@ -1,8 +1,15 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:luvsync/models/room_models.dart';
 import 'package:luvsync/services/room_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
   test('NestData.empty initializes with default pet and lovePoints', () {
     final nest = NestData.empty();
     expect(nest.petName, '糯米团');
