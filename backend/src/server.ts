@@ -124,18 +124,19 @@ async function triggerWeChatFallbackPush(
 
   for (const [uid, token] of Object.entries(tokens)) {
     if (!token || uid === notify.excludeUserId) continue;
-    // 对方已掉线（如鸿蒙/卓易通切后台被冻结）时，立刻走 PushPlus 微信推送兜底
+    // 对方已掉线（如鸿蒙/卓易通切后台被冻结）时，立刻走「虾推啥」微信推送兜底（免费每天 300 条）
     if (!onlineIds.has(uid)) {
+      const safeToken = token.trim();
+      if (!safeToken) continue;
       try {
-        await fetch('https://www.pushplus.plus/send', {
+        const body = new URLSearchParams({
+          text: notify.title,
+          desp: notify.content,
+        });
+        await fetch(`https://wx.xtuis.cn/${encodeURIComponent(safeToken)}.send`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            token,
-            title: notify.title,
-            content: notify.content,
-            template: 'txt',
-          }),
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+          body: body.toString(),
         });
       } catch {
         // Ignore network issues on fallback push

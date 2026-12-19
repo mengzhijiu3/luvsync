@@ -125,7 +125,7 @@ export interface RoomState {
   loveHistory: number[];
   wishes: WishItem[];
   diary: DiaryEntry[];
-  pushTokens: Record<string, string>; // userId -> PushPlus token
+  pushTokens: Record<string, string>; // userId -> 虾推啥 Token
   members: Record<string, { userId: string; name: string; device: string; online: boolean; lastSeen: number }>;
   widget: WidgetState | null;
   strokes: DrawStroke[];

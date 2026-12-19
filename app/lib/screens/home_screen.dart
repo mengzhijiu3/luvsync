@@ -305,7 +305,7 @@ class _HomeScreenState extends State<HomeScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
-              '手机切后台断线时，服务器会自动通过 PushPlus 把对方发来的震动、纸条和日记转到微信提醒你。\n\n微信搜「PushPlus 推送加」公众号，复制 Token 贴在下面就搞定啦（免费）。',
+              '手机切后台断线时，服务器会免费通过「虾推啥」把对方发来的震动、纸条和日记转到微信提醒你（每天免费 300 条）。\n\n微信扫一扫或打开 xtuis.cn 关注「虾推啥」公众号，会自动收到一串 Token，复制贴在下面就搞定啦。',
               style: LuvText.editorialLight,
             ),
             const SizedBox(height: 12),
@@ -313,7 +313,7 @@ class _HomeScreenState extends State<HomeScreen> {
               controller: _pushTokenCtrl,
               style: LuvText.bodyRegular,
               decoration: InputDecoration(
-                hintText: '粘贴 PushPlus Token',
+                hintText: '粘贴虾推啥 Token',
                 hintStyle: LuvText.editorialLight,
                 filled: true,
                 fillColor: Colors.white,
