@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:video_player/video_player.dart';
 
 import '../services/native_bridge.dart';
@@ -180,6 +181,30 @@ class _PlayScreenState extends State<PlayScreen> {
     final m = d.inMinutes.remainder(60).toString().padLeft(2, '0');
     final s = d.inSeconds.remainder(60).toString().padLeft(2, '0');
     return '$m:$s';
+  }
+
+  Future<void> _openFullscreen() async {
+    final ctrl = _videoCtrl;
+    if (ctrl == null || !ctrl.value.isInitialized) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => _FullscreenVideoPage(
+          controller: ctrl,
+          title: _titleCtrl.text.trim().isEmpty ? '一起看小影院' : _titleCtrl.text.trim(),
+          onTogglePlay: _togglePlayAndSync,
+          onSeek: (sec) async {
+            await ctrl.seekTo(Duration(seconds: sec));
+            widget.service.syncMedia(
+              title: _titleCtrl.text.trim(),
+              url: _urlCtrl.text.trim(),
+              action: ctrl.value.isPlaying ? 'play' : 'pause',
+              positionSec: sec,
+            );
+          },
+          formatDuration: _formatDuration,
+        ),
+      ),
+    );
   }
 
   @override
@@ -381,11 +406,39 @@ class _PlayScreenState extends State<PlayScreen> {
                             )
                           : initialized
                               ? (ctrl.value.size.width > 0
-                                  ? Center(
-                                      child: AspectRatio(
-                                        aspectRatio: ctrl.value.aspectRatio,
-                                        child: VideoPlayer(ctrl),
-                                      ),
+                                  ? Stack(
+                                      fit: StackFit.expand,
+                                      children: [
+                                        GestureDetector(
+                                          onDoubleTap: _openFullscreen,
+                                          child: Center(
+                                            child: AspectRatio(
+                                              aspectRatio: ctrl.value.aspectRatio,
+                                              child: VideoPlayer(ctrl),
+                                            ),
+                                          ),
+                                        ),
+                                        Positioned(
+                                          right: 10,
+                                          bottom: 10,
+                                          child: GestureDetector(
+                                            onTap: _openFullscreen,
+                                            child: Container(
+                                              padding: const EdgeInsets.all(8),
+                                              decoration: BoxDecoration(
+                                                color: Colors.black.withValues(alpha: 0.58),
+                                                shape: BoxShape.circle,
+                                              ),
+                                              child: const VectorIcon(
+                                                'maximize-2',
+                                                size: 16,
+                                                color: Colors.white,
+                                                fallback: Icons.fullscreen,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
                                     )
                                   : const Center(
                                       child: Column(
@@ -435,6 +488,39 @@ class _PlayScreenState extends State<PlayScreen> {
                       Text(_formatDuration(ctrl.value.position), style: LuvText.editorialLightWhite),
                       const Spacer(),
                       Text(_formatDuration(ctrl.value.duration), style: LuvText.editorialLightWhite),
+                      if (ctrl.value.size.width > 0) ...[
+                        const SizedBox(width: 10),
+                        GestureDetector(
+                          onTap: _openFullscreen,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: LuvColors.charcoalCard,
+                              borderRadius: BorderRadius.circular(99),
+                            ),
+                            child: const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                VectorIcon(
+                                  'maximize-2',
+                                  size: 12,
+                                  color: Colors.white,
+                                  fallback: Icons.fullscreen,
+                                ),
+                                SizedBox(width: 4),
+                                Text(
+                                  '全屏',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -739,4 +825,334 @@ class _GomokuPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _GomokuPainter oldDelegate) =>
       oldDelegate.board != board || oldDelegate.lastMove != lastMove;
+}
+
+class _FullscreenVideoPage extends StatefulWidget {
+  final VideoPlayerController controller;
+  final String title;
+  final VoidCallback onTogglePlay;
+  final Future<void> Function(int sec) onSeek;
+  final String Function(Duration) formatDuration;
+
+  const _FullscreenVideoPage({
+    required this.controller,
+    required this.title,
+    required this.onTogglePlay,
+    required this.onSeek,
+    required this.formatDuration,
+  });
+
+  @override
+  State<_FullscreenVideoPage> createState() => _FullscreenVideoPageState();
+}
+
+class _FullscreenVideoPageState extends State<_FullscreenVideoPage> {
+  bool _showControls = true;
+  bool _isLandscape = true;
+  Timer? _hideTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.addListener(_onControllerUpdate);
+    // 默认横屏全屏沉浸观看
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    final isWide = widget.controller.value.aspectRatio >= 1.0;
+    _isLandscape = isWide;
+    _applyOrientation(isWide);
+    _scheduleAutoHide();
+  }
+
+  void _applyOrientation(bool landscape) {
+    if (landscape) {
+      SystemChrome.setPreferredOrientations(const [
+        DeviceOrientation.landscapeLeft,
+        DeviceOrientation.landscapeRight,
+      ]);
+    } else {
+      SystemChrome.setPreferredOrientations(const [
+        DeviceOrientation.portraitUp,
+      ]);
+    }
+  }
+
+  void _toggleOrientation() {
+    setState(() => _isLandscape = !_isLandscape);
+    _applyOrientation(_isLandscape);
+    _scheduleAutoHide();
+  }
+
+  void _onControllerUpdate() {
+    if (mounted) setState(() {});
+  }
+
+  void _scheduleAutoHide() {
+    _hideTimer?.cancel();
+    _hideTimer = Timer(const Duration(seconds: 4), () {
+      if (mounted && widget.controller.value.isPlaying) {
+        setState(() => _showControls = false);
+      }
+    });
+  }
+
+  void _toggleControls() {
+    setState(() => _showControls = !_showControls);
+    if (_showControls) {
+      _scheduleAutoHide();
+    } else {
+      _hideTimer?.cancel();
+    }
+  }
+
+  @override
+  void dispose() {
+    _hideTimer?.cancel();
+    widget.controller.removeListener(_onControllerUpdate);
+    // 退出全屏后恢复默认屏幕方向与沉浸模式
+    SystemChrome.setPreferredOrientations(const []);
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ctrl = widget.controller;
+    final initialized = ctrl.value.isInitialized;
+    final durationSec = initialized ? ctrl.value.duration.inSeconds.clamp(1, 999999) : 1;
+    final posSec = initialized ? ctrl.value.position.inSeconds.clamp(0, durationSec) : 0;
+
+    return Scaffold(
+      backgroundColor: Colors.black,
+      body: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: _toggleControls,
+        onDoubleTap: () {
+          widget.onTogglePlay();
+          setState(() => _showControls = true);
+          _scheduleAutoHide();
+        },
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            // 视频主体
+            Center(
+              child: initialized
+                  ? AspectRatio(
+                      aspectRatio: ctrl.value.aspectRatio,
+                      child: VideoPlayer(ctrl),
+                    )
+                  : const CircularProgressIndicator(color: LuvColors.velvetRose),
+            ),
+
+            // 顶部 & 中间 & 底部控制层
+            if (_showControls) ...[
+              // 顶部渐隐控制栏
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                child: Container(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Colors.black.withValues(alpha: 0.72),
+                        Colors.transparent,
+                      ],
+                    ),
+                  ),
+                  child: SafeArea(
+                    bottom: false,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                      child: Row(
+                        children: [
+                          GestureDetector(
+                            onTap: () => Navigator.of(context).pop(),
+                            child: Container(
+                              width: 38,
+                              height: 38,
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.16),
+                                shape: BoxShape.circle,
+                              ),
+                              alignment: Alignment.center,
+                              child: const VectorIcon(
+                                'arrow-left',
+                                size: 18,
+                                color: Colors.white,
+                                fallback: Icons.arrow_back,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              widget.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          GestureDetector(
+                            onTap: _toggleOrientation,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.16),
+                                borderRadius: BorderRadius.circular(99),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const VectorIcon(
+                                    'rotate-cw',
+                                    size: 14,
+                                    color: Colors.white,
+                                    fallback: Icons.screen_rotation,
+                                  ),
+                                  const SizedBox(width: 5),
+                                  Text(
+                                    _isLandscape ? '竖屏' : '横屏',
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+
+              // 中央播放/暂停按钮
+              Center(
+                child: GestureDetector(
+                  onTap: () {
+                    widget.onTogglePlay();
+                    _scheduleAutoHide();
+                  },
+                  child: Container(
+                    width: 64,
+                    height: 64,
+                    decoration: BoxDecoration(
+                      color: LuvColors.velvetRose.withValues(alpha: 0.9),
+                      shape: BoxShape.circle,
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.35),
+                          blurRadius: 16,
+                          offset: const Offset(0, 6),
+                        ),
+                      ],
+                    ),
+                    alignment: Alignment.center,
+                    child: VectorIcon(
+                      initialized && ctrl.value.isPlaying ? 'pause' : 'play',
+                      size: 28,
+                      color: Colors.white,
+                      fallback: initialized && ctrl.value.isPlaying ? Icons.pause : Icons.play_arrow,
+                    ),
+                  ),
+                ),
+              ),
+
+              // 底部渐隐进度条 + 退出全屏
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: Container(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.bottomCenter,
+                      end: Alignment.topCenter,
+                      colors: [
+                        Colors.black.withValues(alpha: 0.78),
+                        Colors.transparent,
+                      ],
+                    ),
+                  ),
+                  child: SafeArea(
+                    top: false,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 18, 14, 12),
+                      child: Row(
+                        children: [
+                          Text(
+                            initialized ? widget.formatDuration(ctrl.value.position) : '00:00',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          Expanded(
+                            child: SliderTheme(
+                              data: SliderThemeData(
+                                activeTrackColor: LuvColors.velvetRose,
+                                inactiveTrackColor: Colors.white.withValues(alpha: 0.28),
+                                thumbColor: Colors.white,
+                                trackHeight: 4,
+                              ),
+                              child: Slider(
+                                value: posSec.toDouble(),
+                                min: 0,
+                                max: durationSec.toDouble(),
+                                onChanged: (v) async {
+                                  await widget.onSeek(v.round());
+                                  _scheduleAutoHide();
+                                },
+                              ),
+                            ),
+                          ),
+                          Text(
+                            initialized ? widget.formatDuration(ctrl.value.duration) : '00:00',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          GestureDetector(
+                            onTap: () => Navigator.of(context).pop(),
+                            child: Container(
+                              padding: const EdgeInsets.all(8),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.16),
+                                shape: BoxShape.circle,
+                              ),
+                              child: const VectorIcon(
+                                'minimize-2',
+                                size: 16,
+                                color: Colors.white,
+                                fallback: Icons.fullscreen_exit,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
 }
