@@ -46,7 +46,7 @@ class _PairingScreenState extends State<PairingScreen> {
   Future<void> _createAndJoin() async {
     final server = _serverCtrl.text.trim();
     if (server.isEmpty) {
-      setState(() => _error = '请先填写后端服务器地址，或点下方「先本地体验」');
+      setState(() => _error = '先填一下服务器地址，或者点下面「先本地体验」逛逛呀');
       return;
     }
     setState(() {
@@ -74,11 +74,11 @@ class _PairingScreenState extends State<PairingScreen> {
     final server = _serverCtrl.text.trim();
     final code = _roomCtrl.text.trim().toUpperCase();
     if (server.isEmpty) {
-      setState(() => _error = '请先填写后端服务器地址');
+      setState(() => _error = '先填一下服务器地址哦');
       return;
     }
     if (code.length < 4) {
-      setState(() => _error = '请输入正确的 6 位情侣房间号');
+      setState(() => _error = '请输入 6 位房间邀请码');
       return;
     }
     setState(() {
@@ -89,7 +89,7 @@ class _PairingScreenState extends State<PairingScreen> {
       await widget.service.saveConfig(
         server: server,
         code: code,
-        name: _nameCtrl.text.trim().isEmpty ? 'Ta' : _nameCtrl.text.trim(),
+        name: _nameCtrl.text.trim().isEmpty ? '宝宝' : _nameCtrl.text.trim(),
         device: _deviceCtrl.text.trim(),
       );
       await widget.service.connect();
@@ -110,17 +110,25 @@ class _PairingScreenState extends State<PairingScreen> {
     return InputDecoration(
       labelText: label,
       hintText: hint,
-      labelStyle: const TextStyle(color: Colors.black, fontWeight: FontWeight.w600, fontSize: 13),
-      hintStyle: const TextStyle(color: Colors.black, fontWeight: FontWeight.w300, fontSize: 13),
+      labelStyle: const TextStyle(color: Colors.black, fontWeight: FontWeight.w600, fontSize: 12.5),
+      hintStyle: TextStyle(color: Colors.black.withValues(alpha: 0.45), fontSize: 13),
       filled: true,
       fillColor: LuvColors.silkCream,
       prefixIcon: Padding(
         padding: const EdgeInsets.all(14),
-        child: VectorIcon(iconName, size: 18, color: Colors.black, fallback: fb),
+        child: VectorIcon(iconName, size: 18, color: LuvColors.velvetRose, fallback: fb),
       ),
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(18),
-        borderSide: BorderSide.none,
+        borderRadius: BorderRadius.circular(20),
+        borderSide: const BorderSide(color: LuvColors.softBorder, width: 1.1),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(20),
+        borderSide: const BorderSide(color: LuvColors.softBorder, width: 1.1),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(20),
+        borderSide: const BorderSide(color: LuvColors.velvetRose, width: 1.5),
       ),
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
     );
@@ -131,15 +139,16 @@ class _PairingScreenState extends State<PairingScreen> {
     return Scaffold(
       backgroundColor: LuvColors.silkCream,
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 28, 20, 36),
+        padding: const EdgeInsets.fromLTRB(20, 32, 20, 36),
         children: [
-          // 顶部浪漫视觉封面
-          ClipRRect(
-            borderRadius: BorderRadius.circular(32),
+          // 可爱手账风欢迎拍立得头图
+          PolaroidFrame(
+            angle: -0.015,
+            caption: '两个人的秘密小角落 · 传纸条 / 摸猫猫 / 一起画画',
             child: Stack(
               children: [
                 SizedBox(
-                  height: 220,
+                  height: 200,
                   width: double.infinity,
                   child: CachedNetworkImage(
                     imageUrl: _heroPhoto,
@@ -155,58 +164,69 @@ class _PairingScreenState extends State<PairingScreen> {
                         begin: Alignment.topCenter,
                         end: Alignment.bottomCenter,
                         colors: [
-                          Colors.black.withValues(alpha: 0.12),
-                          Colors.black.withValues(alpha: 0.65),
+                          Colors.black.withValues(alpha: 0.08),
+                          Colors.black.withValues(alpha: 0.58),
                         ],
                       ),
                     ),
                   ),
                 ),
                 Positioned(
-                  left: 22,
-                  right: 22,
-                  bottom: 22,
+                  left: 16,
+                  top: 14,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: LuvColors.butterCream,
+                      borderRadius: BorderRadius.circular(99),
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        VectorIcon('heart', size: 12, color: LuvColors.velvetRose, fallback: Icons.favorite),
+                        SizedBox(width: 4),
+                        Text('欢迎回家', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Colors.black)),
+                      ],
+                    ),
+                  ),
+                ),
+                const Positioned(
+                  left: 18,
+                  right: 18,
+                  bottom: 16,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Row(
-                        children: [
-                          VectorIcon('heart', size: 22, color: Colors.white, fallback: Icons.favorite),
-                          SizedBox(width: 8),
-                          Text('LUVSYNC ATELIER', style: LuvText.labelBoldWhite),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      const Text('猫猫狐狐的小窝', style: LuvText.displayWhite),
-                      const SizedBox(height: 6),
-                      const Text(
-                        '桌面传纸条 · 心动震动 · 双人画板 · 小窝养成 · 同屏影院',
-                        style: LuvText.editorialLightWhite,
-                      ),
+                      Text('猫猫狐狐的小窝', style: LuvText.displayWhite),
+                      SizedBox(height: 4),
+                      Text('只有你们俩能推门进来的小家', style: LuvText.editorialLightWhite),
                     ],
                   ),
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 22),
 
           AtelierCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Text('开启双人连线', style: LuvText.sectionTitle),
-                const SizedBox(height: 4),
-                const Text(
-                  '填写云端地址即可跨手机实时同步，也可先本地体验全部功能',
-                  style: LuvText.editorialLight,
+                Row(
+                  children: [
+                    const Text('一起连上线吧', style: LuvText.sectionTitle),
+                    const Spacer(),
+                    const StickerTag(text: '专属钥匙', color: LuvColors.champagneBlush),
+                  ],
                 ),
-                const SizedBox(height: 18),
+                const SizedBox(height: 4),
+                const Text('填好地址就能跨手机实时同步，也可以先自己进去逛逛', style: LuvText.editorialLight),
+                const SizedBox(height: 16),
                 TextField(
                   controller: _serverCtrl,
                   style: const TextStyle(color: Colors.black, fontWeight: FontWeight.w500),
                   decoration: _minimalField(
-                    '后端服务器地址',
+                    '小窝地址（服务器）',
                     '例如 https://xxx.hzh.sealos.run',
                     'cloud',
                     Icons.cloud_outlined,
@@ -217,10 +237,10 @@ class _PairingScreenState extends State<PairingScreen> {
                   controller: _nameCtrl,
                   style: const TextStyle(color: Colors.black, fontWeight: FontWeight.w500),
                   decoration: _minimalField(
-                    '你的昵称',
+                    '怎么称呼你',
                     '宝宝',
-                    'user',
-                    Icons.person_outline,
+                    'smile',
+                    Icons.sentiment_satisfied_outlined,
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -228,7 +248,7 @@ class _PairingScreenState extends State<PairingScreen> {
                   controller: _deviceCtrl,
                   style: const TextStyle(color: Colors.black, fontWeight: FontWeight.w500),
                   decoration: _minimalField(
-                    '设备备注',
+                    '手机小备注',
                     '例如：我的手机',
                     'smartphone',
                     Icons.smartphone_outlined,
@@ -240,7 +260,7 @@ class _PairingScreenState extends State<PairingScreen> {
                   textCapitalization: TextCapitalization.characters,
                   style: const TextStyle(color: Colors.black, fontWeight: FontWeight.w700),
                   decoration: _minimalField(
-                    '情侣房间号（加入已有房间时填写）',
+                    '房间暗号（加入对方时填）',
                     '6 位邀请码，如 LUV888',
                     'key-round',
                     Icons.key_outlined,
@@ -251,29 +271,29 @@ class _PairingScreenState extends State<PairingScreen> {
                   Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: LuvColors.obsidian,
-                      borderRadius: BorderRadius.circular(14),
+                      color: LuvColors.champagneBlush,
+                      borderRadius: BorderRadius.circular(16),
                     ),
-                    child: Text(_error!, style: LuvText.labelBoldWhite),
+                    child: Text(_error!, style: LuvText.labelBold),
                   ),
                 ],
                 const SizedBox(height: 20),
                 GestureDetector(
                   onTap: _loading ? null : _createAndJoin,
                   child: Container(
-                    height: 54,
+                    height: 52,
                     decoration: BoxDecoration(
-                      color: LuvColors.obsidian,
-                      borderRadius: BorderRadius.circular(20),
+                      color: LuvColors.velvetRose,
+                      borderRadius: BorderRadius.circular(26),
                     ),
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        const VectorIcon('sparkles', size: 18, color: Colors.white, fallback: Icons.auto_awesome),
+                        const VectorIcon('sparkles', size: 17, color: Colors.white, fallback: Icons.auto_awesome),
                         const SizedBox(width: 8),
                         Text(
-                          _loading ? '正在连接...' : '我是第一位：创建新情侣房间',
-                          style: LuvText.labelBoldWhite,
+                          _loading ? '正在开门...' : '新建我们的小窝',
+                          style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w700),
                         ),
                       ],
                     ),
@@ -283,17 +303,17 @@ class _PairingScreenState extends State<PairingScreen> {
                 GestureDetector(
                   onTap: _loading ? null : _joinRoom,
                   child: Container(
-                    height: 52,
+                    height: 50,
                     decoration: BoxDecoration(
-                      color: LuvColors.champagneBlush,
-                      borderRadius: BorderRadius.circular(20),
+                      color: LuvColors.obsidian,
+                      borderRadius: BorderRadius.circular(25),
                     ),
                     child: const Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        VectorIcon('log-in', size: 18, color: Colors.black, fallback: Icons.login),
+                        VectorIcon('log-in', size: 17, color: Colors.white, fallback: Icons.login),
                         SizedBox(width: 8),
-                        Text('我有房间号：直接加入', style: LuvText.labelBold),
+                        Text('我有暗号 · 直接进屋', style: TextStyle(color: Colors.white, fontSize: 13.5, fontWeight: FontWeight.w700)),
                       ],
                     ),
                   ),
@@ -302,17 +322,17 @@ class _PairingScreenState extends State<PairingScreen> {
                 GestureDetector(
                   onTap: _loading ? null : _enterDemo,
                   child: Container(
-                    height: 46,
+                    height: 44,
                     decoration: BoxDecoration(
                       color: LuvColors.warmLinen,
-                      borderRadius: BorderRadius.circular(18),
+                      borderRadius: BorderRadius.circular(22),
                     ),
                     child: const Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        VectorIcon('compass', size: 17, color: Colors.black, fallback: Icons.explore_outlined),
-                        SizedBox(width: 8),
-                        Text('先免服务器体验全部功能', style: LuvText.labelBold),
+                        VectorIcon('compass', size: 16, color: Colors.black, fallback: Icons.explore_outlined),
+                        SizedBox(width: 6),
+                        Text('先免连线体验一下', style: LuvText.labelBold),
                       ],
                     ),
                   ),

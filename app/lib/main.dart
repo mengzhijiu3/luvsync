@@ -26,16 +26,26 @@ class LuvSyncApp extends StatefulWidget {
 
 class _LuvSyncAppState extends State<LuvSyncApp> {
   final RoomService _service = RoomService();
+  final ValueNotifier<bool> _pairedNotifier = ValueNotifier<bool>(false);
   bool _initialized = false;
 
   @override
   void initState() {
     super.initState();
+    _service.addListener(_syncPairedState);
     _init();
+  }
+
+  void _syncPairedState() {
+    final paired = _service.isPaired;
+    if (_pairedNotifier.value != paired) {
+      _pairedNotifier.value = paired;
+    }
   }
 
   Future<void> _init() async {
     await _service.loadSavedConfig();
+    _syncPairedState();
     if (_service.serverUrl.isNotEmpty &&
         _service.roomCode.isNotEmpty &&
         !_service.isLocalDemoMode) {
@@ -50,6 +60,8 @@ class _LuvSyncAppState extends State<LuvSyncApp> {
 
   @override
   void dispose() {
+    _service.removeListener(_syncPairedState);
+    _pairedNotifier.dispose();
     _service.dispose();
     super.dispose();
   }
@@ -84,13 +96,13 @@ class _LuvSyncAppState extends State<LuvSyncApp> {
           ? const Scaffold(
               backgroundColor: LuvColors.silkCream,
               body: Center(
-                child: CircularProgressIndicator(color: LuvColors.obsidian),
+                child: CircularProgressIndicator(color: LuvColors.velvetRose),
               ),
             )
-          : ListenableBuilder(
-              listenable: _service,
-              builder: (context, _) {
-                if (_service.serverUrl.isEmpty || _service.roomCode.isEmpty) {
+          : ValueListenableBuilder<bool>(
+              valueListenable: _pairedNotifier,
+              builder: (context, paired, _) {
+                if (!paired) {
                   return PairingScreen(service: _service);
                 }
                 return MainShell(service: _service);
@@ -288,29 +300,36 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     ];
 
     const navItems = [
-      ('heart', '心动', Icons.favorite_border),
+      ('heart', '小家', Icons.favorite_border),
       ('palette', '画板', Icons.brush_outlined),
-      ('home', '小窝', Icons.home_outlined),
-      ('play-circle', '同屏', Icons.play_circle_outline),
+      ('home', '猫猫', Icons.home_outlined),
+      ('play-circle', '一起玩', Icons.play_circle_outline),
     ];
 
     return Scaffold(
       backgroundColor: LuvColors.silkCream,
       extendBody: true,
-      body: IndexedStack(
-        index: _tabIndex,
-        children: pages,
+      body: ListenableBuilder(
+        listenable: widget.service,
+        builder: (context, _) {
+          return IndexedStack(
+            index: _tabIndex,
+            children: pages,
+          );
+        },
       ),
       bottomNavigationBar: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 18),
+        padding: const EdgeInsets.fromLTRB(22, 0, 22, 18),
         child: Container(
-          height: 66,
+          height: 68,
+          padding: const EdgeInsets.symmetric(horizontal: 6),
           decoration: BoxDecoration(
-            color: LuvColors.obsidian,
-            borderRadius: BorderRadius.circular(34),
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(36),
+            border: Border.all(color: LuvColors.softBorder, width: 1.4),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withValues(alpha: 0.22),
+                color: const Color(0xFF7A5A4E).withValues(alpha: 0.14),
                 blurRadius: 24,
                 offset: const Offset(0, 10),
               ),
@@ -325,26 +344,35 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: () => setState(() => _tabIndex = i),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      VectorIcon(
-                        item.$1,
-                        size: selected ? 23 : 20,
-                        color: selected ? Colors.white : Colors.white.withValues(alpha: 0.55),
-                        fallback: item.$3,
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        item.$2,
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: selected ? FontWeight.w700 : FontWeight.w300,
-                          color: Colors.white,
-                          letterSpacing: 0.4,
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 220),
+                    curve: Curves.easeOutBack,
+                    margin: const EdgeInsets.symmetric(horizontal: 3, vertical: 7),
+                    decoration: BoxDecoration(
+                      color: selected ? LuvColors.champagneBlush : Colors.transparent,
+                      borderRadius: BorderRadius.circular(28),
+                    ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        VectorIcon(
+                          item.$1,
+                          size: selected ? 21 : 19,
+                          color: selected ? LuvColors.velvetRose : Colors.black.withValues(alpha: 0.55),
+                          fallback: item.$3,
                         ),
-                      ),
-                    ],
+                        const SizedBox(height: 2),
+                        Text(
+                          item.$2,
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
+                            color: Colors.black,
+                            letterSpacing: 0.2,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               );

@@ -35,7 +35,7 @@ class _PlayScreenState extends State<PlayScreen> {
 
   static const _presets = [
     (
-      'Sintel 奇幻短片',
+      'Sintel 短片',
       'https://media.w3.org/2010/05/sintel/trailer.mp4',
     ),
     (
@@ -43,7 +43,7 @@ class _PlayScreenState extends State<PlayScreen> {
       'https://www.w3schools.com/html/mov_bbb.mp4',
     ),
     (
-      '经典自然音频',
+      '趣味小音频',
       'https://interactive-examples.mdn.mozilla.net/media/cc0-audio/t-rex-roar.mp3',
     ),
   ];
@@ -151,7 +151,7 @@ class _PlayScreenState extends State<PlayScreen> {
       if (!mounted) return;
       setState(() {
         _videoLoading = false;
-        _videoError = '音视频加载失败，请换一个直链（支持 .mp4 / .mp3）';
+        _videoError = '加载失败啦，换一个 .mp4 或 .mp3 直链试试';
       });
     }
   }
@@ -185,14 +185,18 @@ class _PlayScreenState extends State<PlayScreen> {
     final media = widget.service.mediaSync;
 
     String turnText;
+    Color turnColor = LuvColors.butterCream;
     if (g.winner == 1) {
-      turnText = '黑棋获胜！小窝 +15 心动值';
+      turnText = '黑棋赢啦！小窝 +15 心动';
+      turnColor = LuvColors.softSage;
     } else if (g.winner == 2) {
-      turnText = '白棋获胜！小窝 +15 心动值';
+      turnText = '白棋赢啦！小窝 +15 心动';
+      turnColor = LuvColors.softSage;
     } else if (g.winner == 3) {
-      turnText = '平局！小窝 +8 心动值';
+      turnText = '势均力敌平局！+8 心动';
+      turnColor = LuvColors.champagneBlush;
     } else {
-      turnText = g.currentTurn == 1 ? '当前轮到：黑棋落子' : '当前轮到：白棋落子';
+      turnText = g.currentTurn == 1 ? '轮到黑棋落子' : '轮到白棋落子';
     }
 
     final ctrl = _videoCtrl;
@@ -201,9 +205,31 @@ class _PlayScreenState extends State<PlayScreen> {
     final posSec = initialized ? ctrl.value.position.inSeconds.clamp(0, durationSec) : 0;
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(18, 22, 18, 110),
+      padding: const EdgeInsets.fromLTRB(18, 22, 18, 114),
       children: [
-        // 1. 双人五子棋（支持在线联机 + 离线双人对弈 + 悔棋）
+        // 顶部轻松问候条
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Row(
+            children: [
+              const VectorIcon('sparkles', size: 22, color: LuvColors.velvetRose, fallback: Icons.auto_awesome),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('一起玩会儿吧', style: LuvText.sectionTitle),
+                    Text('下盘棋、看段小视频，或者隔空捏捏手', style: LuvText.editorialLight),
+                  ],
+                ),
+              ),
+              const StickerTag(text: '实时同屏', color: LuvColors.champagneBlush),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+
+        // 1. 双人五子棋（奶油木纹棋盘）
         AtelierCard(
           color: Colors.white,
           child: Column(
@@ -211,43 +237,52 @@ class _PlayScreenState extends State<PlayScreen> {
             children: [
               Row(
                 children: [
-                  const VectorIcon('grid', size: 20, color: Colors.black, fallback: Icons.grid_on),
+                  const VectorIcon('grid', size: 19, color: LuvColors.velvetRose, fallback: Icons.grid_on),
                   const SizedBox(width: 8),
-                  const Expanded(child: Text('双人联机五子棋', style: LuvText.sectionTitle)),
+                  const Expanded(child: Text('双人五子棋', style: LuvText.sectionTitle)),
                   GestureDetector(
                     onTap: widget.service.undoGomoku,
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 6),
                       decoration: BoxDecoration(
                         color: LuvColors.silkCream,
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(99),
+                        border: Border.all(color: LuvColors.softBorder),
                       ),
-                      child: const Text('悔棋', style: LuvText.labelBold),
+                      child: const Text('悔一步', style: LuvText.labelBold),
                     ),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 7),
                   GestureDetector(
                     onTap: widget.service.resetGomoku,
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 6),
                       decoration: BoxDecoration(
                         color: LuvColors.obsidian,
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(99),
                       ),
                       child: const Text('重开', style: LuvText.labelBoldWhite),
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 6),
-              Text(turnText, style: LuvText.editorialLight),
-              const SizedBox(height: 14),
+              const SizedBox(height: 10),
+              StickerTag(text: turnText, color: turnColor),
+              const SizedBox(height: 12),
               AspectRatio(
                 aspectRatio: 1,
                 child: Container(
                   decoration: BoxDecoration(
-                    color: const Color(0xFFEBD9C5),
-                    borderRadius: BorderRadius.circular(18),
+                    color: const Color(0xFFF3E2D0),
+                    borderRadius: BorderRadius.circular(22),
+                    border: Border.all(color: const Color(0xFFE5CEB6), width: 1.5),
+                    boxShadow: [
+                      BoxShadow(
+                        color: const Color(0xFF8E6D55).withValues(alpha: 0.1),
+                        blurRadius: 12,
+                        offset: const Offset(0, 6),
+                      ),
+                    ],
                   ),
                   child: LayoutBuilder(
                     builder: (context, constraints) {
@@ -275,32 +310,40 @@ class _PlayScreenState extends State<PlayScreen> {
         ),
         const SizedBox(height: 16),
 
-        // 2. 同屏音视频播放器（真正可播放 + 进度同步）
+        // 2. 暖可可复古小影院（同步播放音视频）
         AtelierCard(
           color: LuvColors.obsidian,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Row(
+              Row(
                 children: [
-                  VectorIcon('film', size: 20, color: Colors.white, fallback: Icons.movie_outlined),
-                  SizedBox(width: 8),
-                  Text('同屏私人影院 · 音乐厅', style: LuvText.sectionTitleWhite),
+                  const VectorIcon('film', size: 19, color: Colors.white, fallback: Icons.movie_outlined),
+                  const SizedBox(width: 8),
+                  const Expanded(child: Text('两个人一起看', style: LuvText.sectionTitleWhite)),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: LuvColors.charcoalCard,
+                      borderRadius: BorderRadius.circular(99),
+                    ),
+                    child: const Text('进度同步', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Colors.white)),
+                  ),
                 ],
               ),
               const SizedBox(height: 4),
-              const Text('支持在线视频/音频直链，播放与进度条实时同步给对方', style: LuvText.editorialLightWhite),
+              const Text('粘贴视频或音频直链，点播放对方也会同步跟着看', style: LuvText.editorialLightWhite),
               const SizedBox(height: 14),
 
-              // 播放器视口
+              // 复古圆角电视屏幕
               ClipRRect(
-                borderRadius: BorderRadius.circular(20),
+                borderRadius: BorderRadius.circular(22),
                 child: Container(
-                  height: 195,
+                  height: 190,
                   width: double.infinity,
-                  color: Colors.black,
+                  color: const Color(0xFF1A1514),
                   child: _videoLoading
-                      ? const Center(child: CircularProgressIndicator(color: Colors.white))
+                      ? const Center(child: CircularProgressIndicator(color: LuvColors.velvetRose))
                       : _videoError != null
                           ? Center(
                               child: Padding(
@@ -322,23 +365,24 @@ class _PlayScreenState extends State<PlayScreen> {
                                         children: [
                                           VectorIcon('music', size: 36, color: Colors.white, fallback: Icons.music_note),
                                           SizedBox(height: 8),
-                                          Text('音频正在同屏播放通道中', style: LuvText.labelBoldWhite),
+                                          Text('正在一起听歌中...', style: LuvText.labelBoldWhite),
                                         ],
                                       ),
                                     ))
                               : const Center(
-                                  child: Text('点击下方预设或输入直链即可播放', style: LuvText.editorialLightWhite),
+                                  child: Text('选下面一个预设，或贴上直链就能播', style: LuvText.editorialLightWhite),
                                 ),
                 ),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 8),
 
               if (initialized) ...[
                 SliderTheme(
                   data: SliderThemeData(
                     activeTrackColor: LuvColors.velvetRose,
-                    inactiveTrackColor: Colors.white.withValues(alpha: 0.25),
+                    inactiveTrackColor: Colors.white.withValues(alpha: 0.22),
                     thumbColor: Colors.white,
+                    trackHeight: 4,
                   ),
                   child: Slider(
                     value: posSec.toDouble(),
@@ -356,17 +400,20 @@ class _PlayScreenState extends State<PlayScreen> {
                     },
                   ),
                 ),
-                Row(
-                  children: [
-                    Text(_formatDuration(ctrl.value.position), style: LuvText.editorialLightWhite),
-                    const Spacer(),
-                    Text(_formatDuration(ctrl.value.duration), style: LuvText.editorialLightWhite),
-                  ],
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  child: Row(
+                    children: [
+                      Text(_formatDuration(ctrl.value.position), style: LuvText.editorialLightWhite),
+                      const Spacer(),
+                      Text(_formatDuration(ctrl.value.duration), style: LuvText.editorialLightWhite),
+                    ],
+                  ),
                 ),
                 const SizedBox(height: 10),
               ],
 
-              // 预设频道
+              // 预设频道小胶囊
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
@@ -384,10 +431,10 @@ class _PlayScreenState extends State<PlayScreen> {
                       );
                     },
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
                       decoration: BoxDecoration(
                         color: LuvColors.charcoalCard,
-                        borderRadius: BorderRadius.circular(14),
+                        borderRadius: BorderRadius.circular(99),
                       ),
                       child: Text(p.$1, style: LuvText.labelBoldWhite),
                     ),
@@ -401,13 +448,14 @@ class _PlayScreenState extends State<PlayScreen> {
                 style: const TextStyle(color: Colors.white, fontSize: 13),
                 decoration: InputDecoration(
                   hintText: '粘贴任意 .mp4 / .mp3 直链...',
-                  hintStyle: const TextStyle(color: Colors.white, fontWeight: FontWeight.w300, fontSize: 13),
+                  hintStyle: TextStyle(color: Colors.white.withValues(alpha: 0.55), fontSize: 13),
                   filled: true,
                   fillColor: LuvColors.charcoalCard,
                   border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(16),
+                    borderRadius: BorderRadius.circular(99),
                     borderSide: BorderSide.none,
                   ),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                   isDense: true,
                 ),
               ),
@@ -429,7 +477,7 @@ class _PlayScreenState extends State<PlayScreen> {
                         height: 44,
                         decoration: BoxDecoration(
                           color: LuvColors.charcoalCard,
-                          borderRadius: BorderRadius.circular(14),
+                          borderRadius: BorderRadius.circular(22),
                         ),
                         alignment: Alignment.center,
                         child: const Text('加载并同步', style: LuvText.labelBoldWhite),
@@ -444,7 +492,7 @@ class _PlayScreenState extends State<PlayScreen> {
                         height: 44,
                         decoration: BoxDecoration(
                           color: LuvColors.velvetRose,
-                          borderRadius: BorderRadius.circular(14),
+                          borderRadius: BorderRadius.circular(22),
                         ),
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.center,
@@ -457,7 +505,7 @@ class _PlayScreenState extends State<PlayScreen> {
                             ),
                             const SizedBox(width: 6),
                             Text(
-                              initialized && ctrl.value.isPlaying ? '同步暂停' : '同步播放',
+                              initialized && ctrl.value.isPlaying ? '一起暂停' : '一起播放',
                               style: LuvText.labelBoldWhite,
                             ),
                           ],
@@ -470,7 +518,7 @@ class _PlayScreenState extends State<PlayScreen> {
               if (media != null) ...[
                 const SizedBox(height: 10),
                 Text(
-                  '当前同步状态：${media.title} · ${media.action == "play" ? "播放中" : "已暂停"} (${media.positionSec}s)',
+                  '正在同步：${media.title} · ${media.action == "play" ? "播放中" : "暂停"} (${media.positionSec}s)',
                   style: LuvText.editorialLightWhite,
                 ),
               ],
@@ -479,24 +527,25 @@ class _PlayScreenState extends State<PlayScreen> {
         ),
         const SizedBox(height: 16),
 
-        // 3. 指尖实时震动遥控器（按住/滑动即时把触感传到对方手机）
+        // 3. 指尖心跳遥控器（蜜桃牛奶暖卡）
         AtelierCard(
           color: LuvColors.champagneBlush,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Row(
+              Row(
                 children: [
-                  VectorIcon('sparkles', size: 20, color: Colors.black, fallback: Icons.touch_app),
-                  SizedBox(width: 8),
-                  Text('指尖实时震动遥控器', style: LuvText.sectionTitle),
+                  const VectorIcon('heart-pulse', size: 19, color: LuvColors.velvetRose, fallback: Icons.touch_app),
+                  const SizedBox(width: 8),
+                  const Expanded(child: Text('隔空传递心跳', style: LuvText.sectionTitle)),
+                  StickerTag(
+                    text: '力度 ${(_touchIntensity * 100).round()}%',
+                    color: Colors.white,
+                  ),
                 ],
               ),
               const SizedBox(height: 4),
-              const Text(
-                '按住或轻滑下方感应区，把指尖的节奏实时传到对方手机上（像隔空牵手与轻拍）',
-                style: LuvText.editorialLight,
-              ),
+              const Text('按住或上下轻轻滑，对方的手机就会跟着你的节奏震动', style: LuvText.editorialLight),
               const SizedBox(height: 14),
               GestureDetector(
                 onTapDown: (_) => _startTouchHold(),
@@ -504,37 +553,58 @@ class _PlayScreenState extends State<PlayScreen> {
                 onTapCancel: _stopTouchHold,
                 onPanStart: (_) => _startTouchHold(),
                 onPanUpdate: (details) {
-                  // 纵向滑动实时调节震动强度
                   final next = (1.0 - (details.localPosition.dy / 160)).clamp(0.15, 1.0);
                   setState(() => _touchIntensity = next);
                   _triggerTouchPulse();
                 },
                 onPanEnd: (_) => _stopTouchHold(),
                 child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 160),
-                  height: 155,
+                  duration: const Duration(milliseconds: 180),
+                  curve: Curves.easeOut,
+                  height: 160,
                   width: double.infinity,
                   decoration: BoxDecoration(
                     color: _touchingPad ? LuvColors.obsidian : Colors.white,
-                    borderRadius: BorderRadius.circular(24),
+                    borderRadius: BorderRadius.circular(28),
+                    boxShadow: [
+                      BoxShadow(
+                        color: (_touchingPad ? LuvColors.velvetRose : const Color(0xFF7A5A4E))
+                            .withValues(alpha: _touchingPad ? 0.25 : 0.08),
+                        blurRadius: _touchingPad ? 22 : 14,
+                        offset: const Offset(0, 6),
+                      ),
+                    ],
                   ),
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      VectorIcon(
-                        'heart-pulse',
-                        size: _touchingPad ? 42 : 34,
-                        color: _touchingPad ? Colors.white : Colors.black,
-                        fallback: Icons.favorite,
+                      AnimatedScale(
+                        scale: _touchingPad ? 1.18 : 1.0,
+                        duration: const Duration(milliseconds: 150),
+                        child: Container(
+                          width: 64,
+                          height: 64,
+                          decoration: BoxDecoration(
+                            color: _touchingPad ? LuvColors.velvetRose : LuvColors.champagneBlush,
+                            shape: BoxShape.circle,
+                          ),
+                          alignment: Alignment.center,
+                          child: VectorIcon(
+                            'heart-pulse',
+                            size: 30,
+                            color: _touchingPad ? Colors.white : LuvColors.velvetRose,
+                            fallback: Icons.favorite,
+                          ),
+                        ),
                       ),
-                      const SizedBox(height: 10),
+                      const SizedBox(height: 12),
                       Text(
-                        _touchingPad ? '正在隔空传震中... 滑动调强弱' : '长按或滑动这里 · 隔空传递心跳',
+                        _touchingPad ? '扑通扑通传递中... 上下滑动调轻重' : '按住这颗小心心 · 隔空拍拍 Ta',
                         style: _touchingPad ? LuvText.labelBoldWhite : LuvText.labelBold,
                       ),
-                      const SizedBox(height: 4),
+                      const SizedBox(height: 3),
                       Text(
-                        '当前力度 ${(_touchIntensity * 100).round()}% · 单次时长 ${_touchDurationMs}ms',
+                        '单次时长 ${_touchDurationMs}ms',
                         style: _touchingPad ? LuvText.editorialLightWhite : LuvText.editorialLight,
                       ),
                     ],
@@ -544,74 +614,41 @@ class _PlayScreenState extends State<PlayScreen> {
               const SizedBox(height: 12),
               Row(
                 children: [
-                  Expanded(
-                    child: GestureDetector(
-                      onTap: () => setState(() {
-                        _touchIntensity = 0.35;
-                        _touchDurationMs = 90;
-                      }),
-                      child: Container(
-                        height: 40,
-                        decoration: BoxDecoration(
-                          color: _touchDurationMs == 90 ? LuvColors.obsidian : Colors.white,
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        alignment: Alignment.center,
-                        child: Text(
-                          '轻柔轻点',
-                          style: _touchDurationMs == 90 ? LuvText.labelBoldWhite : LuvText.labelBold,
-                        ),
-                      ),
-                    ),
-                  ),
+                  _touchPreset('轻轻点', 0.35, 90),
                   const SizedBox(width: 8),
-                  Expanded(
-                    child: GestureDetector(
-                      onTap: () => setState(() {
-                        _touchIntensity = 0.65;
-                        _touchDurationMs = 140;
-                      }),
-                      child: Container(
-                        height: 40,
-                        decoration: BoxDecoration(
-                          color: _touchDurationMs == 140 ? LuvColors.obsidian : Colors.white,
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        alignment: Alignment.center,
-                        child: Text(
-                          '心跳节奏',
-                          style: _touchDurationMs == 140 ? LuvText.labelBoldWhite : LuvText.labelBold,
-                        ),
-                      ),
-                    ),
-                  ),
+                  _touchPreset('心跳感', 0.65, 140),
                   const SizedBox(width: 8),
-                  Expanded(
-                    child: GestureDetector(
-                      onTap: () => setState(() {
-                        _touchIntensity = 1.0;
-                        _touchDurationMs = 260;
-                      }),
-                      child: Container(
-                        height: 40,
-                        decoration: BoxDecoration(
-                          color: _touchDurationMs == 260 ? LuvColors.obsidian : Colors.white,
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        alignment: Alignment.center,
-                        child: Text(
-                          '强烈抱抱',
-                          style: _touchDurationMs == 260 ? LuvText.labelBoldWhite : LuvText.labelBold,
-                        ),
-                      ),
-                    ),
-                  ),
+                  _touchPreset('用力抱', 1.0, 260),
                 ],
               ),
             ],
           ),
         ),
       ],
+    );
+  }
+
+  Widget _touchPreset(String label, double intensity, int durationMs) {
+    final selected = _touchDurationMs == durationMs;
+    return Expanded(
+      child: GestureDetector(
+        onTap: () => setState(() {
+          _touchIntensity = intensity;
+          _touchDurationMs = durationMs;
+        }),
+        child: Container(
+          height: 40,
+          decoration: BoxDecoration(
+            color: selected ? LuvColors.obsidian : Colors.white,
+            borderRadius: BorderRadius.circular(99),
+          ),
+          alignment: Alignment.center,
+          child: Text(
+            label,
+            style: selected ? LuvText.labelBoldWhite : LuvText.labelBold,
+          ),
+        ),
+      ),
     );
   }
 }
@@ -626,7 +663,7 @@ class _GomokuPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final cell = size.width / 15;
     final linePaint = Paint()
-      ..color = Colors.black.withValues(alpha: 0.45)
+      ..color = const Color(0xFF9C7B63).withValues(alpha: 0.45)
       ..strokeWidth = 1.0;
 
     for (var i = 0; i < 15; i++) {
@@ -635,20 +672,40 @@ class _GomokuPainter extends CustomPainter {
       canvas.drawLine(Offset(offset, cell * 0.5), Offset(offset, size.height - cell * 0.5), linePaint);
     }
 
+    // 温柔的五个小星位
+    final dotPaint = Paint()..color = const Color(0xFF9C7B63).withValues(alpha: 0.65);
+    for (final pt in const [(3, 3), (3, 11), (7, 7), (11, 3), (11, 11)]) {
+      canvas.drawCircle(Offset((pt.$2 + 0.5) * cell, (pt.$1 + 0.5) * cell), 2.3, dotPaint);
+    }
+
+    final shadowPaint = Paint()..color = Colors.black.withValues(alpha: 0.14);
     for (var r = 0; r < 15; r++) {
       for (var c = 0; c < 15; c++) {
         final v = board[r][c];
         if (v == 0) continue;
         final center = Offset((c + 0.5) * cell, (r + 0.5) * cell);
-        final piecePaint = Paint()..color = v == 1 ? Colors.black : Colors.white;
+        canvas.drawCircle(center.translate(0, 1.5), cell * 0.4, shadowPaint);
+        final piecePaint = Paint()
+          ..color = v == 1 ? LuvColors.obsidian : Colors.white;
         canvas.drawCircle(center, cell * 0.4, piecePaint);
+        if (v == 2) {
+          canvas.drawCircle(
+            center,
+            cell * 0.4,
+            Paint()
+              ..color = const Color(0xFFD9C7B8)
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 0.8,
+          );
+        }
         if (lastMove != null && lastMove!['row'] == r && lastMove!['col'] == c) {
-          canvas.drawCircle(center, cell * 0.12, Paint()..color = LuvColors.velvetRose);
+          canvas.drawCircle(center, cell * 0.13, Paint()..color = LuvColors.velvetRose);
         }
       }
     }
   }
 
   @override
-  bool shouldRepaint(covariant _GomokuPainter oldDelegate) => true;
+  bool shouldRepaint(covariant _GomokuPainter oldDelegate) =>
+      oldDelegate.board != board || oldDelegate.lastMove != lastMove;
 }

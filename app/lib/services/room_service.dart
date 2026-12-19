@@ -74,6 +74,58 @@ class RoomService extends ChangeNotifier {
   String myPushToken = '';
   int _lastHandledPokeTimestamp = 0;
 
+  // 防闪屏：解码缓存 & 状态上报去重
+  Uint8List? _cachedAnniversaryBytes;
+  String? _cachedAnniversarySrc;
+  Uint8List? _cachedWidgetPhotoBytes;
+  String? _cachedWidgetPhotoSrc;
+  final Map<String, Uint8List> _cachedDiaryPhotoBytes = {};
+  String _lastReportedStatusKey = '';
+  int _lastReportedStatusAt = 0;
+
+  bool get isPaired => serverUrl.isNotEmpty && roomCode.isNotEmpty;
+
+  Uint8List? get anniversaryPhotoBytes {
+    final src = anniversaryPhotoBase64;
+    if (src == null || src.isEmpty) return null;
+    if (_cachedAnniversarySrc != src) {
+      try {
+        _cachedAnniversaryBytes = base64Decode(src);
+        _cachedAnniversarySrc = src;
+      } catch (_) {
+        return null;
+      }
+    }
+    return _cachedAnniversaryBytes;
+  }
+
+  Uint8List? get widgetPhotoBytes {
+    final src = widgetNote?.photoBase64;
+    if (src == null || src.isEmpty) return null;
+    if (_cachedWidgetPhotoSrc != src) {
+      try {
+        _cachedWidgetPhotoBytes = base64Decode(src);
+        _cachedWidgetPhotoSrc = src;
+      } catch (_) {
+        return null;
+      }
+    }
+    return _cachedWidgetPhotoBytes;
+  }
+
+  Uint8List? diaryPhotoBytes(String id, String? src) {
+    if (src == null || src.isEmpty) return null;
+    final hit = _cachedDiaryPhotoBytes[id];
+    if (hit != null) return hit;
+    try {
+      final decoded = base64Decode(src);
+      _cachedDiaryPhotoBytes[id] = decoded;
+      return decoded;
+    } catch (_) {
+      return null;
+    }
+  }
+
   WebSocketChannel? _channel;
   StreamSubscription? _sub;
   Timer? _heartbeatTimer;
@@ -254,12 +306,14 @@ class RoomService extends ChangeNotifier {
   }
 
   void _handleDisconnect(String reason) {
+    final wasConnected = isConnected || isConnecting;
     isConnected = false;
     isConnecting = false;
-    lastError = reason;
     _heartbeatTimer?.cancel();
     _statusReportTimer?.cancel();
-    notifyListeners();
+    if (wasConnected) {
+      notifyListeners();
+    }
 
     if (!_manualDisconnect) {
       _reconnectTimer?.cancel();
@@ -441,6 +495,14 @@ class RoomService extends ChangeNotifier {
         case 'partner_status_updated':
           final parsed =
               PhoneStatusData.fromJson(msg['status'] as Map<String, dynamic>);
+          final prev = phoneStatuses[parsed.userId];
+          if (prev != null &&
+              prev.batteryLevel == parsed.batteryLevel &&
+              prev.isCharging == parsed.isCharging &&
+              prev.networkType == parsed.networkType &&
+              prev.isScreenOn == parsed.isScreenOn) {
+            return;
+          }
           phoneStatuses = {...phoneStatuses, parsed.userId: parsed};
           break;
         case 'status_revoked':
@@ -650,11 +712,19 @@ class RoomService extends ChangeNotifier {
       } else if (conn.contains(ConnectivityResult.ethernet)) {
         netName = '有线网络';
       }
+      final charging =
+          state == BatteryState.charging || state == BatteryState.full;
+      final key = '$level|$charging|$netName|$screenOn';
+      final now = DateTime.now().millisecondsSinceEpoch;
+      if (key == _lastReportedStatusKey && (now - _lastReportedStatusAt) < 60000) {
+        return;
+      }
+      _lastReportedStatusKey = key;
+      _lastReportedStatusAt = now;
       send({
         'type': 'status_report',
         'batteryLevel': level,
-        'isCharging':
-            state == BatteryState.charging || state == BatteryState.full,
+        'isCharging': charging,
         'networkType': netName,
         'isScreenOn': screenOn,
         'stepsToday': 0,
