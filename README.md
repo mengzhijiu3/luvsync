@@ -1,8 +1,7 @@
-# LuvSync 情侣专属空间 💕（零基础全自动部署指南）
+# LuvSync 情侣专属空间 💕
 
 这是一个专门为你们两人定制的跨平台情侣互动 App：
-- **一套代码同时支持**：你的鸿蒙手机（安装 Android APK）、Ta 的 iQOO 手机（Android APK），未来换 **iPhone (iOS)** 也能直接用同一套代码打包。
-- **免费云端架构**：后端使用 **Cloudflare Workers + Durable Objects**（免费额度完全够两人日常高频使用，24 小时在线）；安装包使用 **GitHub Actions** 云端自动编译，你的 Windows 电脑不需要安装几十 GB 的 Android Studio。
+- **一套代码同时支持**：你的手机(Android APK）、Ta 的手机（Android APK），**iPhone (iOS)** 也能直接用同一套代码打包。
 
 ---
 
@@ -18,38 +17,6 @@
 
 ---
 
-## 零基础 3 步上线教程（全程免费）
-
-### 第 1 步：把本文件夹上传到你的 GitHub 仓库
-
-1. 打开浏览器访问 [https://github.com](https://github.com) 并注册/登录账号。
-2. 点击右上角 **`+`** -> **`New repository`**，仓库名填 `luvsync`（建议选 **Private 私人仓库**，只属于你们俩），点击 **`Create repository`**。
-3. 在新建的仓库页面中，点击 **`uploading an existing file`**（上传已有文件），把本目录里的所有文件和文件夹（注意包含 `.github` 隐藏文件夹、`.gitignore`、`app`、`backend`）拖进去提交即可。
-   > 💡 如果 Windows 资源管理器看不到 `.github` 文件夹：在文件夹顶部菜单点 **查看 -> 显示 -> 隐藏的项目** 勾选即可看到。
-
----
-
-### 第 2 步：部署国内可直连的免费后端（二选一，推荐 Zeabur）
-
-> 💡 由于国内部分运营商网络会屏蔽 `workers.dev`，如果手机不挂代理直接连会超时，推荐改用 **Zeabur**（支持香港/硅谷节点，国内手机直连秒开，免费额度每月 5 美元够两人全天使用）。
-
-1. 打开浏览器访问 **[https://zeabur.com](https://zeabur.com)**，点右上角 **使用 GitHub 登录**。
-2. 登录后点击 **`Create Project`**（创建项目）-> 地区选 **Hong Kong (香港)** 或 **Silicon Valley / Tokyo**。
-3. 点击 **`Add Service`** -> **`Git`** -> 选择你自己的仓库 **`luvsync`**，再把根目录（Root Directory）设置为 **`backend`**（或选 `luvsync/backend`），点击部署。
-4. 等待约 1 分钟显示 **`Running`** 后，点进服务页面 -> **`Networking（网络）`** -> **`Generate Domain（生成域名）`**（随便填个好记的前缀，如 `luvsync-our`），就会生成一个国内直连的免费域名，例如：
-   `https://luvsync-our.zeabur.app`
-   **把这个网址记下来，这就是你们的专属服务器地址！**
-
-*(如果你平时手机一直挂代理，或者以后买了自己的域名绑到 Cloudflare，也可以继续用原有的 `Deploy Cloudflare Backend` 工作流。)*
-
----
-
-### 第 3 步：在 GitHub 下载自动打包好的安卓 APK
-
-1. 在你上传代码时，GitHub 已经自动开始运行 **`Build Android APK`**（也可以去仓库 **`Actions`** -> **`Build Android APK`** 手动点一次 `Run workflow`）。
-2. 等待大约 4～6 分钟，任务变成绿色对勾 ✅ 后点进去。
-3. 拉到页面最底部的 **`Artifacts`**，点击 **`LuvSync-Android-APK`** 就会下载一个压缩包。
-4. 解压压缩包，里面就是 **`app-release.apk`**，把安装包发到你的鸿蒙手机和 Ta 的 iQOO 手机上直接安装！
 
 ---
 
@@ -64,12 +31,5 @@
    - 在手机桌面双指捏合（或长按空白处）-> **`小组件 / 原子组件`** -> 找到 **LuvSync 情侣传纸条** 拖到桌面。
    - 以后对方发纸条或照片时，App 收到消息就会自动刷新桌面小组件内容。
 
-3. **鸿蒙 / iQOO 后台保活建议（防止收不到震动）**：
-   - **iQOO (OriginOS)**：系统设置 -> 电池 -> 后台耗电管理 -> 找到 `LuvSync` 设为 **允许后台高耗电**；在多任务界面下拉 `LuvSync` 卡片加锁 🔒。
-   - **鸿蒙**：设置 -> 应用和服务 -> 应用启动管理 -> 找到 `LuvSync` 关闭“自动管理”，打开 **允许自启动、允许后台活动**。
 
----
 
-## 未来换 iPhone (iOS) 怎么办？
-
-项目中的 `.github/workflows/build-apk.yml` 已经同时包含 `--platforms=android,ios`，所有 Flutter 界面和 Cloudflare 后端 100% 通用。未来需要 iOS 版时，只需在 GitHub Actions 里新增一个 `macos-latest` 的 `flutter build ios --no-codesign` 流程，配合自签工具（如 AltStore / 爱思助手）即可安装到 iPhone。
