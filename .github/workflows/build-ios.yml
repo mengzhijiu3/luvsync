@@ -1,0 +1,93 @@
+name: Build iOS IPA
+
+on:
+  push:
+    branches: [ main, master ]
+    paths:
+      - 'app/**'
+      - '.github/workflows/build-ios.yml'
+  workflow_dispatch:
+
+jobs:
+  build-ios:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.27.4'
+          channel: 'stable'
+          cache: true
+
+      - name: Initialize iOS platform scaffolding
+        working-directory: app
+        run: |
+          flutter create --org com.luvsync --project-name luvsync --platforms=ios .
+
+      - name: Configure iOS Info.plist permissions and display name
+        working-directory: app
+        run: |
+          python3 - <<'PY'
+          import plistlib
+          from pathlib import Path
+
+          plist_path = Path("ios/Runner/Info.plist")
+          with plist_path.open("rb") as f:
+              data = plistlib.load(f)
+
+          data["CFBundleDisplayName"] = "LuvSync"
+          data["CFBundleName"] = "LuvSync"
+          data["NSPhotoLibraryUsageDescription"] = "用于选择自定义桌面壁纸、小纸条照片与回忆本配图"
+          data["NSPhotoLibraryAddUsageDescription"] = "用于保存纪念照片到相册"
+          data["NSCameraUsageDescription"] = "用于拍摄照片作为桌面小纸条或回忆本配图"
+          data["NSMicrophoneUsageDescription"] = "用于小影院音视频播放相关功能"
+          data["NSAppTransportSecurity"] = {"NSAllowsArbitraryLoads": True}
+          data["UISupportedInterfaceOrientations"] = [
+              "UIInterfaceOrientationPortrait",
+              "UIInterfaceOrientationLandscapeLeft",
+              "UIInterfaceOrientationLandscapeRight",
+          ]
+
+          with plist_path.open("wb") as f:
+              plistlib.dump(data, f)
+          print("Updated ios/Runner/Info.plist successfully")
+          PY
+
+      - name: Ensure minimum iOS 13.0 deployment target
+        working-directory: app
+        run: |
+          if [ -f ios/Runner.xcodeproj/project.pbxproj ]; then
+            sed -i '' 's/IPHONEOS_DEPLOYMENT_TARGET = 12\.0;/IPHONEOS_DEPLOYMENT_TARGET = 13.0;/g' ios/Runner.xcodeproj/project.pbxproj
+          fi
+          if [ -f ios/Podfile ]; then
+            sed -i '' "s/^# platform :ios, .*/platform :ios, '13.0'/" ios/Podfile
+            sed -i '' "s/^platform :ios, .*/platform :ios, '13.0'/" ios/Podfile
+          fi
+
+      - name: Install Flutter dependencies
+        working-directory: app
+        run: flutter pub get
+
+      - name: Build unsigned iOS Release app
+        working-directory: app
+        run: flutter build ios --release --no-codesign
+
+      - name: Package unsigned IPA
+        working-directory: app
+        run: |
+          rm -rf build/ios/ipa
+          mkdir -p build/ios/ipa/Payload
+          cp -r build/ios/iphoneos/Runner.app build/ios/ipa/Payload/
+          cd build/ios/ipa
+          zip -r -y LuvSync-unsigned.ipa Payload
+          ls -lh LuvSync-unsigned.ipa
+
+      - name: Upload LuvSync iOS IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: LuvSync-iOS-IPA
+          path: app/build/ios/ipa/LuvSync-unsigned.ipa
+          retention-days: 30
