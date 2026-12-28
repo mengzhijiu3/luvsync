@@ -568,6 +568,11 @@ export function handleRoomMessage(
           timestamp: now,
         },
       })),
+      pushNotify: {
+        excludeUserId: senderId,
+        title: `${senderName} 发起了查岗申请`,
+        content: '想看看你的电量、网络和亮屏状态，快点开 LuvSync 确认一下~',
+      },
     };
   }
 
@@ -660,6 +665,11 @@ export function handleRoomMessage(
           timestamp: now,
         },
       })),
+      pushNotify: {
+        excludeUserId: senderId,
+        title: `${senderName} 申请一起看屏幕`,
+        content: '想申请查看你的手机屏幕，快点开 LuvSync 同意或拒绝~',
+      },
     };
   }
 
